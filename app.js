@@ -17,6 +17,13 @@
 
   const app = $("#app");
   const intro = $("#intro");
+  const introPageElements = $$(".intro-page", intro);
+  const introDots = $$("#introDots i", intro);
+  const introBack = $("#introBack");
+  const openBtn = $("#openBtn");
+  const introBottomMessage = $("#introBottomMessage");
+  const introHint = $("#introHint");
+  const openBtnText = $("#openBtnText");
   const magicStage = $("#magicStage");
   const starCanvas = $("#starCanvas");
   const treeCanvas = $("#treeCanvas");
@@ -47,6 +54,13 @@
   const toast = $("#toast");
   const photoInput = $("#photoInput");
   const soundBtn = $("#soundBtn");
+  const introMessages = [
+    "愿幸运都为你而来",
+    "第一封祝福，愿你快乐一生",
+    "第二封祝福，愿你今夜平安",
+    "第三封祝福，愿你天天快乐",
+    "最后一封祝福，愿美好都属于你"
+  ];
 
   const memories = [
     {
@@ -108,6 +122,7 @@
 
   const state = {
     phase: "intro",
+    introStep: 0,
     progress: 0,
     target: 0,
     zoom: 1,
@@ -929,8 +944,59 @@
   }
 
   // ————— 开场到圣诞树 ——————
+  function renderIntroStep(step) {
+    const nextStep = clamp(step, 0, introMessages.length - 1);
+    if (nextStep === state.introStep && !introBack.classList.contains("is-hidden")) return;
+    const goingBack = nextStep < state.introStep;
+    state.introStep = nextStep;
+
+    for (const page of introPageElements) {
+      const pageStep = Number(page.dataset.introStep);
+      const active = pageStep === nextStep;
+      page.classList.toggle("is-active", active);
+      page.classList.toggle("is-before", pageStep < nextStep && !active);
+      page.setAttribute("aria-hidden", active ? "false" : "true");
+    }
+
+    introDots.forEach((dot, index) => {
+      dot.classList.toggle("is-active", index === nextStep - 1);
+      dot.classList.toggle("is-done", index < nextStep - 1);
+    });
+
+    introBottomMessage.textContent = introMessages[nextStep];
+    introBack.classList.toggle("is-hidden", nextStep === 0);
+    introBack.setAttribute("aria-hidden", nextStep === 0 ? "true" : "false");
+    openBtnText.textContent = nextStep === 0
+      ? "翻开第一封祝福"
+      : nextStep < introMessages.length - 1
+        ? "下一封祝福"
+        : "点亮圣诞树";
+    openBtn.setAttribute("aria-label", openBtnText.textContent);
+    introHint.textContent = nextStep === introMessages.length - 1
+      ? "四封祝福已收下 · 可以点亮圣诞树"
+      : "四封祝福 · 读完后点亮圣诞树";
+
+    if (state.phase === "intro" && nextStep !== 0) {
+      playChime(goingBack ? "fold" : "memory");
+    }
+  }
+
+  function nextIntroStep() {
+    if (state.phase !== "intro") return;
+    if (state.introStep < introMessages.length - 1) {
+      renderIntroStep(state.introStep + 1);
+    } else {
+      openMagic();
+    }
+  }
+
+  function previousIntroStep() {
+    if (state.phase !== "intro" || state.introStep <= 0) return;
+    renderIntroStep(state.introStep - 1);
+  }
+
   function openMagic() {
-    if (state.phase === "magic") return;
+    if (state.phase === "magic" || state.introStep < introMessages.length - 1) return;
     state.phase = "magic";
     state.reveal = 0;
     state.progress = 0;
@@ -1363,7 +1429,8 @@
 
   // ————— 事件绑定 —————
   function bindEvents() {
-    $("#openBtn").addEventListener("click", openMagic);
+    $("#openBtn").addEventListener("click", nextIntroStep);
+    introBack.addEventListener("click", previousIntroStep);
 
     treeHit.addEventListener("click", () => {
       if (state.phase !== "magic") return;
@@ -1474,6 +1541,20 @@
         if (event.key === "ArrowLeft") changeMemory(-1);
         if (event.key === "ArrowRight") changeMemory(1);
         return;
+      }
+      if (state.phase === "intro") {
+        if (event.key === "ArrowRight") {
+          nextIntroStep();
+          return;
+        }
+        if (event.key === "ArrowLeft") {
+          previousIntroStep();
+          return;
+        }
+        if (event.key === "Enter" && tag !== "BUTTON") {
+          nextIntroStep();
+          return;
+        }
       }
       if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
       if (state.phase === "magic" && !state.sheetOpen && !state.greeting) {

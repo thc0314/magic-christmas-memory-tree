@@ -108,6 +108,25 @@ try {
   await wait(900);
   await screenshot("01-intro");
 
+  const introFlow = [];
+  for (let step = 1; step <= 4; step++) {
+    await evaluate("document.querySelector('#openBtn').click()");
+    await wait(620);
+    const pageState = await evaluate(`({
+      step: Number(document.querySelector('.intro-page.is-active').dataset.introStep),
+      phase: document.querySelector('#app').dataset.phase,
+      button: document.querySelector('#openBtnText').textContent,
+      english: document.querySelector('.intro-page.is-active .blessing-en')?.textContent || ''
+    })`);
+    introFlow.push(pageState);
+    if (pageState.step !== step || pageState.phase !== "intro"
+      || pageState.button !== (step === 4 ? "点亮圣诞树" : "下一封祝福")
+      || !pageState.english) {
+      throw new Error(`Intro blessing page failed: ${JSON.stringify(pageState)}`);
+    }
+    await screenshot(`01-blessing-${step}`);
+  }
+
   await evaluate("document.querySelector('#openBtn').click()");
   await wait(1500);
   await waitFor("document.querySelector('#app').dataset.phase === 'magic'");
@@ -259,7 +278,7 @@ try {
     || finalState.composerDisplay !== "none" || finalState.overflow) {
     throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
   }
-  console.log(`state: ${JSON.stringify({ tapState, expandedState, uploadState, wishPageState, composerState, finalState })}`);
+  console.log(`state: ${JSON.stringify({ introFlow, tapState, expandedState, uploadState, wishPageState, composerState, finalState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {
