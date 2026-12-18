@@ -211,12 +211,12 @@ try {
   // —— 回忆卡片：树上只有标题文字（不挂图片，点开即出现、标题不截断），上传入口已移除 ——
   const memoryExpectations = [
     { title: "A promise in silver", story: "挺好看的哈哈哈", src: "assets/memory-necklace.png", width: 1080, height: 1468 },
-    { title: "Sour & spicy fish", story: "一盆酸菜鱼端上桌，鱼片嫩得刚好，连汤都要多喝两口。", src: "assets/memory-fish.png", width: 1440, height: 1920 },
+    { title: "Sour & spicy fish", story: "小猫爱吃鱼", src: "assets/memory-fish.png", width: 1440, height: 1920 },
     { title: "Hello, Yuexin Meow", story: "戴着黄帽子的月薪喵来报到，软乎乎地住进了我的日常。", src: "assets/memory-meow.jpg", width: 1240, height: 1756 },
     { title: "Traces of Justice", story: "大银幕亮起《神探痕迹》，跟着一束光一路追到真相大白。", src: "assets/memory-movie.jpg", width: 1415, height: 2000 },
     { title: "Too cute to eat", story: "烤得金黄的饼干上印着一张小狗笑脸，可爱得让人舍不得咬下去。", src: "assets/memory-cookie.png", width: 1344, height: 1792 },
     { title: "Riding the waves", story: "八仙过海，各显神通；浪花溅上船头，好像我们也跟着去了一趟仙境。", src: "assets/memory-immortals.jpg", width: 2000, height: 1250 },
-    { title: "Three Kingdoms night", story: "新拆封的《三国杀》标准版，221 张卡牌，够我们热热闹闹玩上好几个晚上。", src: "assets/memory-sanguosha.jpg", width: 1672, height: 2000 },
+    { title: "Three Kingdoms night", story: "挺适合收藏的", src: "assets/memory-sanguosha.jpg", width: 1672, height: 2000 },
     { title: "Night walk by the lake", story: "湖边的步道被彩灯和灯笼点亮，晚风很轻，适合慢慢走、慢慢说。", src: "assets/memory-night-walk.jpg", width: 2000, height: 904 }
   ];
   const galleryState = await evaluate(`(() => {
@@ -288,8 +288,10 @@ try {
       portrait: modalState.portrait
     });
     if (i === 0) await screenshot("04-memory");
+    if (i === 1) await screenshot("04e-memory-fish");
     if (i === 3) await screenshot("04b-memory-poster");
     if (i === 5) await screenshot("04c-memory-landscape");
+    if (i === 6) await screenshot("04f-memory-sanguosha");
     if (i === 7) await screenshot("04d-memory-wide");
     if (i < memoryExpectations.length - 1) {
       await evaluate("document.querySelector('#memoryNext').click()");

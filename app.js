@@ -93,7 +93,7 @@
     },
     {
       title: "Sour & spicy fish",
-      story: "一盆酸菜鱼端上桌，鱼片嫩得刚好，连汤都要多喝两口。",
+      story: "小猫爱吃鱼",
       art: "assets/memory-fish.png",
       width: 1440,
       height: 1920
@@ -128,7 +128,7 @@
     },
     {
       title: "Three Kingdoms night",
-      story: "新拆封的《三国杀》标准版，221 张卡牌，够我们热热闹闹玩上好几个晚上。",
+      story: "挺适合收藏的",
       art: "assets/memory-sanguosha.jpg",
       width: 1672,
       height: 2000
