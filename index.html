@@ -28,7 +28,7 @@
   <meta itemprop="name" content="Magic Christmas · 把祝福送给你">
   <meta itemprop="description" content="轻触展开一片绿色记忆星系，把照片、礼物和圣诞祝福送给特别的 TA。">
   <meta itemprop="image" content="https://thc0314.github.io/magic-christmas-memory-tree/share-cover-green.jpg">
-  <link rel="stylesheet" href="styles.css?v=20261218g">
+  <link rel="stylesheet" href="styles.css?v=20261218h">
 </head>
 <body>
   <main id="app" data-phase="intro" data-expanded="false" data-greeting="false" data-dragging="false">
@@ -229,11 +229,12 @@
           <button type="button" class="wish-card" data-draggable style="--x:87%;--y:40%;--r:-4deg"><small>✦</small><span>Holiday Cheer</span></button>
           <button type="button" class="wish-card" data-draggable style="--x:77%;--y:71%;--r:5deg"><small>✦</small><span>Home for Christmas</span></button>
           <button type="button" class="wish-card light" data-draggable style="--x:30%;--y:88%;--r:7deg"><small>✦</small><span>Season of Peace</span></button>
+          <button type="button" class="wish-card" data-draggable style="--x:66%;--y:76%;--r:-3deg"><small>✦</small><span>Christmas Magic</span></button>
         </div>
         <div class="wish-page-hint" id="wishPageHint">
-          <span>第 3 页 · 愿望之页</span>
+          <span>愿望之页 · 写一封或多封</span>
           <b id="wishHintText">拖动信封可移动 · 轻触写下愿望</b>
-          <i id="wishProgress">已封存 0 / 7</i>
+          <i id="wishProgress">已封存 0 / 8</i>
         </div>
         <div class="greeting-copy">
           <p class="greeting-kicker">A WISH FOR YOU</p>
@@ -241,9 +242,9 @@
           <p id="wishSubtext">A season of peace, love, and beautiful memories.</p>
         </div>
         <div class="greeting-controls">
-          <button id="wishPrev" type="button" aria-label="上一句祝福">‹</button>
-          <span id="wishIndex">1 / 3</span>
-          <button id="wishNext" type="button" aria-label="下一句祝福">›</button>
+          <span id="wishIndex" hidden>1 / 1</span>
+          <button class="finish-wish" id="finishWishBtn" type="button" disabled>✦ 至少写 1 封</button>
+          <span class="greeting-control-sep" aria-hidden="true"></span>
           <button class="exit-greeting" id="exitGreeting" type="button">✕ 回到圣诞树</button>
         </div>
       </section>
@@ -300,7 +301,7 @@
           <div><b>01</b><span><strong>轻触树身</strong>展开照片、礼物和雪花，进入记忆星系。</span></div>
           <div><b>02</b><span><strong>拖动舞台</strong>让星环绕中心旋转；点照片可放大阅读。</span></div>
           <div><b>03</b><span><strong>上传照片</strong>把属于你的瞬间也放进这棵树里。</span></div>
-          <div><b>04</b><span><strong>许个愿望</strong>把每个信封都写上愿望，全部封存后愿望就会亮起。</span></div>
+          <div><b>04</b><span><strong>许个愿望</strong>写下一封或多封愿望，由你点击“收下祝福”结束写信。</span></div>
         </div>
         <p class="sheet-tip">键盘也能操作：<kbd>E</kbd> 展开，<kbd>W</kbd> 许愿，<kbd>Esc</kbd> 返回。</p>
       </section>
@@ -309,6 +310,6 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script src="app.js?v=20261218g" defer></script>
+  <script src="app.js?v=20261218h" defer></script>
 </body>
 </html>

@@ -239,10 +239,6 @@ try {
   await waitFor("document.querySelector('#app').dataset.greeting === 'true'");
   await screenshot("05-wish");
 
-  await evaluate("document.querySelector('#wishNext').click()");
-  await wait(260);
-  await evaluate("document.querySelector('#wishNext').click()");
-  await wait(300);
   await waitFor("document.querySelector('#greetingMode').classList.contains('is-wish-page')");
   await wait(420);
   await screenshot("06-wish-page");
@@ -267,7 +263,7 @@ try {
     "愿平安夜的美梦都成真"
   ];
   let composerState = null;
-  for (let i = 0; i < visibleCardCount; i += 1) {
+  for (let i = 0; i < 1; i += 1) {
     await evaluate(`(() => {
       const cards = [...document.querySelectorAll('.wish-card')].filter(c => getComputedStyle(c).display !== 'none');
       cards[${i}].click();
@@ -300,16 +296,20 @@ try {
       document.querySelector('#wishForm').requestSubmit();
     })()`);
     await wait(340);
-    if (i === 0 && visibleCardCount > 1) {
+    if (i === 0) {
       const midState = await evaluate(`({
         finalWish: document.querySelector('#greetingMode').classList.contains('is-final-wish'),
-        progress: document.querySelector('#wishProgress').textContent
+        progress: document.querySelector('#wishProgress').textContent,
+        finishDisabled: document.querySelector('#finishWishBtn').disabled
       })`);
-      if (midState.finalWish || midState.progress !== `已封存 1 / ${visibleCardCount}`) {
-        throw new Error(`Envelopes should wait for every wish: ${JSON.stringify(midState)}`);
+      if (midState.finalWish || midState.finishDisabled
+        || midState.progress !== `已封存 1 / ${visibleCardCount}`) {
+        throw new Error(`One written wish should unlock finish without ending: ${JSON.stringify(midState)}`);
       }
     }
   }
+  await screenshot("08-one-wish-written");
+  await evaluate("document.querySelector('#finishWishBtn').click()");
   await waitFor("document.querySelector('#greetingMode').classList.contains('is-final-wish')", 6000);
   await wait(450);
   await screenshot("08-final-wish");
@@ -320,11 +320,20 @@ try {
     blessing: document.querySelector('#wishText').textContent,
     finalWish: document.querySelector('#greetingMode').classList.contains('is-final-wish'),
     composerDisplay: getComputedStyle(document.querySelector('#wishComposer')).display,
+    finishDisabled: document.querySelector('#finishWishBtn').disabled,
+    subtextTop: document.querySelector('#wishSubtext').getBoundingClientRect().top,
+    blessingTop: document.querySelector('#wishText').getBoundingClientRect().top,
+    kickerTop: document.querySelector('.greeting-kicker').getBoundingClientRect().top,
+    subtextSize: parseFloat(getComputedStyle(document.querySelector('#wishSubtext')).fontSize),
+    blessingSize: parseFloat(getComputedStyle(document.querySelector('#wishText')).fontSize),
     overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight
   })`);
   if (finalState.greeting !== "true" || !finalState.finalWish
     || finalState.blessing !== "033的愿望一定会实现"
-    || finalState.composerDisplay !== "none" || finalState.overflow) {
+    || finalState.composerDisplay !== "none" || !finalState.finishDisabled
+    || !(finalState.subtextTop < finalState.blessingTop && finalState.blessingTop < finalState.kickerTop)
+    || !(finalState.subtextSize > finalState.blessingSize * 1.5)
+    || finalState.overflow) {
     throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
   }
   console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState })}`);

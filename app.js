@@ -48,6 +48,7 @@
   const wishCharCount = $("#wishCharCount");
   const wishHintText = $("#wishHintText");
   const wishProgress = $("#wishProgress");
+  const finishWishBtn = $("#finishWishBtn");
   const finalBlessing = "033的愿望一定会实现";
   const memoryModal = $("#memoryModal");
   const aboutSheet = $("#aboutSheet");
@@ -1078,9 +1079,8 @@
     return writableWishCards().filter(card => !!(card.dataset.wish || "").trim());
   }
 
-  function allWishesWritten() {
-    const total = writableWishCards().length;
-    return total > 0 && writtenWishCards().length >= total;
+  function canFinishWishes() {
+    return writtenWishCards().length >= 1;
   }
 
   function updateWishProgress() {
@@ -1088,9 +1088,21 @@
     const done = writtenWishCards().length;
     if (wishProgress) wishProgress.textContent = `已封存 ${done} / ${total}`;
     if (wishHintText) {
-      wishHintText.textContent = total > 0 && done >= total
-        ? "所有信封都已写完"
-        : "拖动信封可移动 · 轻触写下愿望";
+      wishHintText.textContent = done > 0
+        ? "可继续写信封，也可以点击底部收下祝福"
+        : "拖动信封可移动 · 至少写 1 封";
+    }
+    if (finishWishBtn) {
+      const final = greetingMode.classList.contains("is-final-wish");
+      const merging = greetingMode.classList.contains("is-merging");
+      finishWishBtn.disabled = final || merging || done < 1;
+      finishWishBtn.textContent = final
+        ? "✦ 祝福已送达"
+        : merging
+          ? "✦ 愿望正在汇聚…"
+          : done > 0
+            ? `✦ 收下祝福 · 已写 ${done} 封`
+            : "✦ 至少写 1 封";
     }
   }
 
@@ -1157,9 +1169,10 @@
     greetingMode.setAttribute("aria-hidden", "false");
     state.target = 0;
     updateModeUI();
+    state.wish = wishes.length - 1;
     renderWish(state.wish, false);
     playChime("wish");
-    window.setTimeout(() => $("#wishNext").focus({ preventScroll: true }), 450);
+    window.setTimeout(() => wishCards[0].focus({ preventScroll: true }), 450);
   }
 
   function closeGreeting() {
@@ -1194,8 +1207,7 @@
   function openWishComposer(card) {
     if (!greetingMode.classList.contains("is-wish-page")
       || greetingMode.classList.contains("is-merging")
-      || greetingMode.classList.contains("is-final-wish")
-      || allWishesWritten()) return;
+      || greetingMode.classList.contains("is-final-wish")) return;
     state.wishSelectedCard = card;
     state.wishComposerOpen = true;
     syncComposerViewport();
@@ -1211,6 +1223,9 @@
   }
 
   function startWishMerge() {
+    if (!canFinishWishes()
+      || greetingMode.classList.contains("is-merging")
+      || greetingMode.classList.contains("is-final-wish")) return;
     const centerX = window.innerWidth / 2;
     const centerY = window.innerHeight * .48;
     const visibleCards = wishCards.filter(card => window.getComputedStyle(card).display !== "none");
@@ -1229,6 +1244,7 @@
     });
     greetingMode.classList.remove("is-writing");
     greetingMode.classList.add("is-merging");
+    updateWishProgress();
     playChime("wish");
 
     scheduleWishTask(() => {
@@ -1237,6 +1253,7 @@
       wishText.textContent = finalBlessing;
       wishSubtext.textContent = "所有信封已经化作今晚最亮的祝福。";
       wishIndex.textContent = "✦";
+      updateWishProgress();
       playChime("expand");
     }, reducedMotion ? 90 : 1460);
   }
@@ -1260,14 +1277,8 @@
     }
     updateWishCardAccess();
     updateWishProgress();
-    if (allWishesWritten()) {
-      showToast("所有愿望都已封进信封", 1800);
-      scheduleWishTask(startWishMerge, reducedMotion ? 70 : 620);
-    } else {
-      const left = writableWishCards().length - writtenWishCards().length;
-      showToast(`愿望已封进信封 · 还剩 ${left} 个`, 1800);
-      playChime("memory");
-    }
+    showToast("愿望已封进信封 · 可以继续写或收下祝福", 2200);
+    playChime("memory");
   }
 
   function setupDraggableCards() {
@@ -1450,14 +1461,7 @@
     });
     $("#wishBtn").addEventListener("click", openGreeting);
     $("#exitGreeting").addEventListener("click", closeGreeting);
-    $("#wishPrev").addEventListener("click", () => {
-      renderWish(state.wish - 1);
-      playChime("memory");
-    });
-    $("#wishNext").addEventListener("click", () => {
-      renderWish(state.wish + 1);
-      playChime("memory");
-    });
+    finishWishBtn.addEventListener("click", startWishMerge);
     wishForm.addEventListener("submit", event => {
       event.preventDefault();
       submitWishForm();

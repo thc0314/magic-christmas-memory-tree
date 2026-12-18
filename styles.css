@@ -877,13 +877,14 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
   animation: envelopeFloat 4.6s ease-in-out infinite alternate;
   box-shadow: 0 13px 29px rgba(0, 23, 18, .32), 0 0 24px rgba(247, 199, 95, .12), inset 0 0 0 4px rgba(6, 46, 40, .9), inset 0 0 0 5px rgba(234, 203, 135, .31);
 }
-.greeting-mode.is-wish-page .wish-card:nth-child(1) { --x: 19% !important; --y: 19% !important; }
-.greeting-mode.is-wish-page .wish-card:nth-child(2) { --x: 14% !important; --y: 45% !important; }
-.greeting-mode.is-wish-page .wish-card:nth-child(3) { --x: 23% !important; --y: 68% !important; }
-.greeting-mode.is-wish-page .wish-card:nth-child(4) { --x: 72% !important; --y: 19% !important; }
-.greeting-mode.is-wish-page .wish-card:nth-child(5) { --x: 76% !important; --y: 43% !important; }
-.greeting-mode.is-wish-page .wish-card:nth-child(6) { --x: 68% !important; --y: 66% !important; }
-.greeting-mode.is-wish-page .wish-card:nth-child(7) { --x: 42% !important; --y: 71% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(1) { --x: 18% !important; --y: 16% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(2) { --x: 10% !important; --y: 36% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(3) { --x: 14% !important; --y: 56% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(4) { --x: 74% !important; --y: 16% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(5) { --x: 79% !important; --y: 36% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(6) { --x: 76% !important; --y: 56% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(7) { --x: 22% !important; --y: 73% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(8) { --x: 66% !important; --y: 73% !important; }
 .greeting-mode.is-wish-page .wish-card:active { cursor: grabbing; }
 .greeting-mode.is-wish-page .wish-card:nth-child(2n) { animation-duration: 5.3s; animation-delay: -.9s; }
 .greeting-mode.is-wish-page .wish-card:nth-child(3n) { animation-duration: 4.1s; animation-delay: -1.8s; }
@@ -926,7 +927,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
 }
 
 .greeting-copy { transition: opacity .35s ease, transform .55s var(--ease); }
-/* On the wish page the words stay hidden until every envelope has been written. */
+/* On the wish page the final words stay hidden until the sender chooses to finish. */
 .greeting-mode.is-wish-page:not(.is-merging):not(.is-final-wish) .greeting-copy {
   opacity: 0;
   pointer-events: none;
@@ -973,24 +974,40 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
 }
 .greeting-mode.is-final-wish .greeting-copy {
   top: 49%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   opacity: 1;
   transform: translate(-50%, -50%);
   animation: finalBlessing .95s var(--ease) both;
 }
 .greeting-mode.is-final-wish .greeting-copy h2 {
-  color: #ffe5a4;
+  order: 1;
+  margin: 0;
+  color: #fff0c5;
   font-family: var(--serif);
-  font-size: clamp(46px, 7vw, 100px);
-  line-height: 1.14;
-  letter-spacing: .06em;
-  white-space: nowrap;
-  text-shadow: 0 2px 0 rgba(255, 244, 207, .5), 0 7px 0 rgba(99, 72, 26, .28), 0 0 38px rgba(255, 208, 106, .42), 0 18px 45px rgba(0, 25, 19, .5);
+  font-size: clamp(22px, 2.45vw, 36px);
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: .13em;
+  white-space: normal;
+  text-shadow: 0 2px 12px rgba(0, 30, 23, .68);
 }
 .greeting-mode.is-final-wish .greeting-copy p:last-child {
-  margin-top: 25px;
-  color: #fff0c5;
-  font-size: clamp(13px, 1.25vw, 18px);
-  letter-spacing: .13em;
+  order: 0;
+  margin: 0 0 24px;
+  max-width: min(94vw, 980px);
+  color: #ffe5a4;
+  font-family: var(--serif);
+  font-size: clamp(36px, 5vw, 74px);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .035em;
+  text-shadow: 0 2px 0 rgba(255, 244, 207, .5), 0 7px 0 rgba(99, 72, 26, .28), 0 0 38px rgba(255, 208, 106, .42), 0 18px 45px rgba(0, 25, 19, .5);
+}
+.greeting-mode.is-final-wish .greeting-kicker {
+  order: 2;
+  margin: 24px 0 0;
 }
 @keyframes finalBlessing {
   from { opacity: 0; transform: translate(-50%, -46%) scale(.78); filter: blur(7px); }
@@ -1091,7 +1108,24 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
 .greeting-controls button { height: 30px; min-width: 30px; border-radius: 7px; background: transparent; color: #f8e9c7; cursor: pointer; }
 .greeting-controls button:hover { background: rgba(255,255,255,.1); }
 .greeting-controls span { min-width: 38px; font-family: Georgia, serif; font-size: 10px; text-align: center; }
-.greeting-controls .exit-greeting { padding: 0 13px; border-left: 1px solid rgba(255,255,255,.12); border-radius: 0 7px 7px 0; font-size: 9px; white-space: nowrap; }
+.greeting-controls .finish-wish {
+  min-width: 132px;
+  padding: 0 14px;
+  color: rgba(255, 241, 207, .55);
+  font-size: 9px;
+  letter-spacing: .03em;
+  transition: background .25s ease, color .25s ease, box-shadow .25s ease, opacity .25s ease;
+}
+.greeting-controls .finish-wish:disabled { opacity: .52; cursor: not-allowed; }
+.greeting-controls .finish-wish:not(:disabled) {
+  background: linear-gradient(135deg, #f3d58d, #c99545);
+  box-shadow: 0 6px 20px rgba(222, 165, 76, .24), inset 0 1px rgba(255,255,255,.5);
+  color: #18332a;
+  font-weight: 700;
+  opacity: 1;
+}
+.greeting-control-sep { width: 1px; min-width: 1px !important; height: 20px; background: rgba(255,255,255,.12); }
+.greeting-controls .exit-greeting { padding: 0 13px; border-left: 0; border-radius: 7px; font-size: 9px; white-space: nowrap; }
 
 /* —————— 照片弹层与说明抽屉 —————— */
 .memory-modal, .about-sheet {
@@ -1245,13 +1279,14 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   .wish-page-hint i { font-size: 8px; }
   .wish-card { width: clamp(68px, 20vw, 96px); font-size: 7px; }
   .wish-card.has-written-wish span { font-size: 9px; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(1) { --x: 8% !important; --y: 19% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(2) { --x: 7% !important; --y: 43% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(3) { --x: 16% !important; --y: 65% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(1) { --x: 6% !important; --y: 18% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(2) { --x: 5% !important; --y: 39% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(3) { --x: 14% !important; --y: 60% !important; }
   .greeting-mode.is-wish-page .wish-card:nth-child(4) { --x: 69% !important; --y: 17% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(5) { --x: 75% !important; --y: 42% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(6) { --x: 66% !important; --y: 64% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(7) { --x: 40% !important; --y: 70% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(5) { --x: 74% !important; --y: 39% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(6) { --x: 67% !important; --y: 60% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(7) { --x: 15% !important; --y: 76% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(8) { --x: 64% !important; --y: 76% !important; }
   .composer-card { padding: 27px 20px 21px; }
   .composer-card h3 { font-size: 22px; }
   .composer-lead { margin-bottom: 18px; }
@@ -1259,12 +1294,19 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   .composer-actions { margin-top: 18px; }
   .greeting-mode.is-final-wish .greeting-copy { width: 94vw; }
   .greeting-mode.is-final-wish .greeting-copy h2 {
-    font-size: clamp(34px, 10.8vw, 50px);
-    line-height: 1.28;
-    letter-spacing: .04em;
+    font-size: clamp(19px, 5.4vw, 25px);
+    line-height: 1.5;
+    letter-spacing: .09em;
     white-space: normal;
   }
-  .greeting-mode.is-final-wish .greeting-copy p:last-child { margin-top: 17px; font-size: 12px; }
+  .greeting-mode.is-final-wish .greeting-copy p:last-child {
+    margin: 0 0 17px;
+    max-width: 92vw;
+    font-size: clamp(29px, 8.5vw, 42px);
+    line-height: 1.24;
+    letter-spacing: .025em;
+  }
+  .greeting-mode.is-final-wish .greeting-kicker { margin-top: 17px; }
   .modal-panel { width: min(88vw, 520px); }
   .modal-arrow { top: auto; bottom: -52px; width: 46px; height: 40px; }
   .modal-arrow.prev { left: 0; }
@@ -1291,15 +1333,17 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   .greeting-copy { top: 45%; }
   .greeting-copy h2 { font-size: 29px; }
   .greeting-copy p:last-child { margin-top: 12px; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(1) { --x: 8% !important; --y: 22% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(2) { --x: 7% !important; --y: 45% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(3) { --x: 16% !important; --y: 66% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(4) { --x: 69% !important; --y: 21% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(5) { --x: 74% !important; --y: 44% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(6) { --x: 66% !important; --y: 65% !important; }
-  .greeting-mode.is-wish-page .wish-card:nth-child(7) { --x: 40% !important; --y: 71% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(1) { --x: 6% !important; --y: 21% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(2) { --x: 5% !important; --y: 41% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(3) { --x: 14% !important; --y: 61% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(4) { --x: 69% !important; --y: 20% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(5) { --x: 74% !important; --y: 41% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(6) { --x: 67% !important; --y: 61% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(7) { --x: 15% !important; --y: 75% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(8) { --x: 64% !important; --y: 75% !important; }
   .wish-page-hint { top: 68px; }
-  .greeting-mode.is-final-wish .greeting-copy h2 { font-size: 30px; }
+  .greeting-mode.is-final-wish .greeting-copy h2 { font-size: 18px; }
+  .greeting-mode.is-final-wish .greeting-copy p:last-child { font-size: 28px; }
 }
 
 @media (hover: none), (pointer: coarse) {
