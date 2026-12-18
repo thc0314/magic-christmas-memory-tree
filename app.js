@@ -1091,11 +1091,12 @@
   // ————— 开场前奏：圣诞老人和驯鹿划过夜空，镜头聚焦到一颗星，星星越来越亮后衔接开场页 —————
   // 前 3.4 秒是「小屋看窗外 + 镜头推向天空」，之后衔接原来的圣诞老人划过夜空与聚星动画。
   const PRELUDE_SKY_OFFSET = 3.4;
+  // 角色贴纸还没下载好时，前奏时钟最多推进到这里就停住等待（之后等贴纸就绪再继续）。
+  const PRELUDE_ROOM_HOLD = 1.7;
   const PRELUDE_FLY_START = .3;
   const PRELUDE_FLY_END = 3.9;
   const PRELUDE_DURATION = 7.4 + PRELUDE_SKY_OFFSET;
   const PRELUDE_RING_TIMES = [5.25, 6.1, 6.85].map(value => value + PRELUDE_SKY_OFFSET);
-  const preludeLayer = $("#prelude");
   const preludeCanvas = $("#preludeCanvas");
   const preludeCtx = preludeCanvas.getContext("2d");
   const preludeRandom = mulberry32(241226);
@@ -1112,6 +1113,9 @@
     frameId: 0,
     startTime: 0,
     lastTime: 0,
+    clock: 0,
+    friendReady: false,
+    friendFailed: false,
     trailAcc: 0,
     sparkAcc: 0,
     trailCount: 0,
@@ -1324,30 +1328,19 @@
       c.arc(53, 11.5, 1.5, 0, TAU);
       c.fill();
 
-      if (lead) {
-        // 眼睛
-        c.fillStyle = "rgba(255,238,204,.9)";
-        c.beginPath();
-        c.arc(100, -72, 1.9, 0, TAU);
-        c.fill();
-        // 红鼻子与光晕（动画里还会叠加呼吸光）
-        const halo = c.createRadialGradient(128, -60, 0, 128, -60, 24);
-        halo.addColorStop(0, "rgba(255,128,86,.6)");
-        halo.addColorStop(.45, "rgba(255,108,70,.22)");
-        halo.addColorStop(1, "rgba(255,108,70,0)");
-        c.fillStyle = halo;
-        c.beginPath();
-        c.arc(128, -60, 24, 0, TAU);
-        c.fill();
-        c.fillStyle = "#ff6e50";
-        c.beginPath();
-        c.arc(130, -58, 5.4, 0, TAU);
-        c.fill();
-        c.fillStyle = "rgba(255,214,190,.85)";
-        c.beginPath();
-        c.arc(128.2, -60, 1.8, 0, TAU);
-        c.fill();
-      }
+      // 两只驯鹿都有眼睛和红鼻子（纯红色，不发光）
+      c.fillStyle = "rgba(255,238,204,.92)";
+      c.beginPath();
+      c.arc(100, -72, 1.9, 0, TAU);
+      c.fill();
+      c.fillStyle = "#e5483a";
+      c.beginPath();
+      c.arc(130, -58, 5.2, 0, TAU);
+      c.fill();
+      c.fillStyle = "rgba(255,196,176,.7)";
+      c.beginPath();
+      c.arc(128.4, -59.6, 1.5, 0, TAU);
+      c.fill();
       c.restore();
     };
 
@@ -1881,27 +1874,10 @@
 
     if (flying && preludeState.santa) {
       const { x, y, angle, scale } = preludeState.santa;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
       c.save();
       c.translate(x, y);
       c.rotate(angle);
       c.drawImage(preludeState.santaSprite, -320 * scale, -150 * scale, 640 * scale, 300 * scale);
-      c.restore();
-      // 领头的红鼻子呼吸光晕
-      const pulse = .7 + .3 * Math.sin(t * 9);
-      const noseX = x + (277.4 * cos + 82.2 * sin) * scale;
-      const noseY = y + (277.4 * sin - 82.2 * cos) * scale;
-      c.save();
-      c.globalCompositeOperation = "lighter";
-      const halo = c.createRadialGradient(noseX, noseY, 0, noseX, noseY, 44 * scale);
-      halo.addColorStop(0, `rgba(255,146,100,${(.62 * pulse).toFixed(3)})`);
-      halo.addColorStop(.4, `rgba(255,112,72,${(.24 * pulse).toFixed(3)})`);
-      halo.addColorStop(1, "rgba(255,112,72,0)");
-      c.fillStyle = halo;
-      c.beginPath();
-      c.arc(noseX, noseY, 44 * scale, 0, TAU);
-      c.fill();
       c.restore();
     }
   }
@@ -1919,7 +1895,7 @@
   }
 
   // 开头场景：更精致的小屋——墙纸、护墙板、花环、暖灯串、带雪窗台、褶皱窗帘、地板灯光、立体礼物盒。
-  function drawPreludeRoom(c, t, W, H) {
+  function drawPreludeRoom(c, t, ambientT, W, H) {
     const camP = smoothstep(1.85, 3.42, t);
     const alpha = 1 - smoothstep(2.9, 3.42, t);
     if (alpha <= .01) return;
@@ -2208,7 +2184,7 @@
     const bulbColors = ["#ffd98a", "#ffb46a", "#ffe7b0", "#ff9d7a", "#ffd98a", "#ffc27a"];
     for (let i = 0; i < 6; i += 1) {
       const [bx, by] = qPoint(.12 + i * .15);
-      const flick = .75 + .25 * Math.sin(t * 3.2 + i * 1.7);
+      const flick = .75 + .25 * Math.sin(ambientT * 3.2 + i * 1.7);
       const glow = c.createRadialGradient(bx, by + 8, 0, bx, by + 8, 22);
       glow.addColorStop(0, `rgba(255,206,120,${(.55 * flick).toFixed(3)})`);
       glow.addColorStop(1, "rgba(255,206,120,0)");
@@ -2433,7 +2409,7 @@
     });
     // 玻璃罐蜡烛
     const candleX = wx1 - (wx1 - wx0) * .12;
-    const flicker = .82 + .18 * Math.sin(t * 7.5);
+    const flicker = .82 + .18 * Math.sin(ambientT * 7.5);
     const candleGlow = c.createRadialGradient(candleX, sillY - 38, 0, candleX, sillY - 38, 70);
     candleGlow.addColorStop(0, `rgba(255,208,124,${(.6 * flicker).toFixed(3)})`);
     candleGlow.addColorStop(.45, `rgba(255,190,100,${(.2 * flicker).toFixed(3)})`);
@@ -2675,10 +2651,20 @@
   function drawPreludeFrame(now) {
     if (!state.preludeActive) return;
     const rawT = Math.max(0, (now - preludeState.startTime) / 1000);
-    const t = Math.min(rawT, PRELUDE_DURATION);
-    const ts = Math.max(0, t - PRELUDE_SKY_OFFSET);
     const dt = Math.min(.05, Math.max(.001, (now - preludeState.lastTime) / 1000));
     preludeState.lastTime = now;
+    // 角色贴纸还没下载完时，把前奏时钟停在屋里阶段（灯串、雪花、星光用真实时间继续动），
+    // 等贴纸就绪后再继续推进——慢网络下也一定能看到原图角色；贴纸加载失败或等太久则照常继续。
+    const friend = preludeState.friendSprite;
+    const friendReady = preludeState.friendReady || !!(friend && friend.complete && friend.naturalWidth > 0);
+    const holdingForFriend = !friendReady && !preludeState.friendFailed
+      && preludeState.clock >= PRELUDE_ROOM_HOLD && rawT < 16;
+    if (!holdingForFriend) {
+      preludeState.clock = Math.min(PRELUDE_DURATION, preludeState.clock + dt);
+    }
+    const t = preludeState.clock;
+    const ambientT = rawT;
+    const ts = Math.max(0, t - PRELUDE_SKY_OFFSET);
     const c = preludeCtx;
     const W = view.width;
     const H = view.height;
@@ -2710,12 +2696,12 @@
     // 3) 星空：镜头推进时所有星星以目标星为中心向外扩散并淡出，像被吸进那颗星
     for (const star of preludeState.stars) {
       const z = 1 + push * (.7 + star.depth * 2.8) + endMix * (.22 + star.depth * .38);
-      const sx = tx + (star.x * W - tx) * z + Math.sin(t * .22 + star.phase) * 2.2;
+      const sx = tx + (star.x * W - tx) * z + Math.sin(ambientT * .22 + star.phase) * 2.2;
       const sy = ty + (star.y * H * .84 - ty) * z;
       if (sx < -4 || sx > W + 4 || sy < -4 || sy > H + 4) continue;
       const fade = clamp(1 - (z - 1) * .42, 0, 1);
       if (fade <= .02) continue;
-      const tw = .62 + .38 * Math.sin(t * star.twinkle + star.phase);
+      const tw = .62 + .38 * Math.sin(ambientT * star.twinkle + star.phase);
       const alpha = star.alpha * tw * fade * (1 - endMix * .35);
       const size = Math.max(.4, star.size * (1 + (z - 1) * .5) * (1 - endMix * .3));
       c.fillStyle = star.warm ? `rgba(255,236,196,${alpha.toFixed(3)})` : `rgba(214,236,255,${alpha.toFixed(3)})`;
@@ -2758,7 +2744,7 @@
     for (const [lx, ly] of preludeState.lights) {
       const px = lx * W;
       const py = ly * H + hillShift;
-      const flicker = .65 + .35 * Math.sin(t * 3 + lx * 40);
+      const flicker = .65 + .35 * Math.sin(ambientT * 3 + lx * 40);
       c.fillStyle = `rgba(255,196,110,${(.75 * flicker).toFixed(3)})`;
       c.beginPath();
       c.arc(px, py, 1.5 + ly * 1.6, 0, TAU);
@@ -2777,9 +2763,9 @@
       c.fillStyle = "#eaf6ff";
       for (const flake of preludeState.snow) {
         flake.y += flake.speed * dt;
-        const fx = flake.x * W + Math.sin(t * flake.sway + flake.phase) * 14;
+        const fx = flake.x * W + Math.sin(ambientT * flake.sway + flake.phase) * 14;
         const fy = (((flake.y % 1) + 1) % 1) * H;
-        c.globalAlpha = (.5 + .5 * Math.pow(Math.sin(t * 1.3 + flake.phase), 2)) * snowFade;
+        c.globalAlpha = (.5 + .5 * Math.pow(Math.sin(ambientT * 1.3 + flake.phase), 2)) * snowFade;
         c.beginPath();
         c.arc(fx, fy, flake.r, 0, TAU);
         c.fill();
@@ -2873,9 +2859,9 @@
     }
 
     // 9) 开头的小屋与看窗外的小家伙；镜头推向窗外天空时淡出
-    if (t < 3.44) drawPreludeRoom(c, t, W, H);
+    if (t < 3.44) drawPreludeRoom(c, t, ambientT, W, H);
 
-    if (rawT >= PRELUDE_DURATION) {
+    if (preludeState.clock >= PRELUDE_DURATION) {
       finishPrelude(false);
       return;
     }
@@ -2904,7 +2890,10 @@
     preludeState.trailCount = 0;
     preludeState.santa = null;
     preludeState.active = true;
-    // 加载原图角色贴纸，加载完成（或最多等 0.8 秒）后再开始计时，保证第一帧就能看到小家伙。
+    // 加载原图角色贴纸：先等最多 0.9 秒；还没到就先把小屋画面放出来，前奏时钟会在屋里阶段等它一下。
+    preludeState.friendReady = false;
+    preludeState.friendFailed = false;
+    preludeState.clock = 0;
     const friend = new Image();
     friend.decoding = "async";
     preludeState.friendSprite = friend;
@@ -2918,32 +2907,31 @@
       cancelAnimationFrame(preludeState.frameId);
       preludeState.frameId = requestAnimationFrame(drawPreludeFrame);
     };
-    friend.onload = begin;
-    friend.onerror = begin;
-    friend.src = "assets/prelude-friend.png?v=3";
-    if (friend.complete && friend.naturalWidth) begin();
-    window.setTimeout(begin, 2400);
+    friend.onload = () => {
+      preludeState.friendReady = true;
+      begin();
+    };
+    friend.onerror = () => {
+      preludeState.friendFailed = true;
+      begin();
+    };
+    friend.src = "assets/prelude-friend.png?v=4";
+    if (friend.complete && friend.naturalWidth) {
+      preludeState.friendReady = true;
+      begin();
+    }
+    window.setTimeout(begin, 900);
   }
 
-  function finishPrelude(skipped = false) {
+  // 开场前奏为强制完整观看，播放结束后才进入开场页（没有跳过入口）。
+  function finishPrelude() {
     if (!state.preludeActive) return;
     state.preludeActive = false;
     preludeState.active = false;
     cancelAnimationFrame(preludeState.frameId);
     preludeState.frameId = 0;
-    if (skipped) {
-      app.dataset.prelude = "skipping";
-      window.setTimeout(() => {
-        if (app.dataset.prelude === "skipping") app.dataset.prelude = "done";
-      }, 380);
-    } else {
-      app.dataset.prelude = "done";
-    }
+    app.dataset.prelude = "done";
     resumeSceneLoop();
-  }
-
-  function skipPrelude() {
-    finishPrelude(true);
   }
 
   // ————— 开场到圣诞树 ——————
@@ -2985,10 +2973,7 @@
   }
 
   function nextIntroStep() {
-    if (state.preludeActive) {
-      skipPrelude();
-      return;
-    }
+    if (state.preludeActive) return;
     if (state.phase !== "intro") return;
     if (state.introStep < introMessages.length - 1) {
       renderIntroStep(state.introStep + 1);
@@ -2998,10 +2983,7 @@
   }
 
   function previousIntroStep() {
-    if (state.preludeActive) {
-      skipPrelude();
-      return;
-    }
+    if (state.preludeActive) return;
     if (state.phase !== "intro" || state.introStep <= 0) return;
     renderIntroStep(state.introStep - 1);
   }
@@ -3885,21 +3867,11 @@
       window.visualViewport.addEventListener("scroll", syncComposerViewport);
     }
 
-    // 开场前奏：轻触任意位置跳过
-    preludeLayer.addEventListener("pointerdown", event => {
-      if (!state.preludeActive) return;
-      event.preventDefault();
-      skipPrelude();
-    });
-
     window.addEventListener("keydown", event => {
       const tag = document.activeElement && document.activeElement.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA";
       if (state.preludeActive) {
-        if (["Enter", " ", "Escape", "ArrowRight", "ArrowLeft"].includes(event.key)) {
-          event.preventDefault();
-          skipPrelude();
-        }
+        // 开场前奏为强制观看：播放期间的点击与按键都不会提前结束前奏。
         return;
       }
       if (event.key === "Escape") {

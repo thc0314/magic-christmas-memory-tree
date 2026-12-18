@@ -105,30 +105,14 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   position: absolute; inset: 0; z-index: 46;
   background: #020b12;
   opacity: 0; visibility: hidden; pointer-events: none;
-  cursor: pointer;
   transition: opacity .85s ease, visibility 0s linear .85s;
 }
 #app[data-prelude="playing"] .prelude {
   opacity: 1; visibility: visible; pointer-events: auto;
   transition: opacity .45s ease, visibility 0s;
 }
-#app[data-prelude="skipping"] .prelude {
-  opacity: 0; visibility: hidden; pointer-events: none;
-  transition: opacity .32s ease, visibility 0s linear .32s;
-}
 #preludeCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.prelude-skip {
-  position: absolute; right: 18px; bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px));
-  margin: 0; padding: 6px 13px;
-  border: 1px solid rgba(255, 235, 190, .24); border-radius: 999px;
-  background: rgba(3, 26, 24, .42);
-  color: rgba(255, 240, 208, .72); font-size: 10px; letter-spacing: .08em;
-  pointer-events: none;
-  transition: opacity .3s ease;
-}
-#app[data-prelude="done"] .prelude-skip,
-#app[data-prelude="skipping"] .prelude-skip { opacity: 0; }
-/* 前奏播放时隐藏开场页；前奏结束或跳过后开场页淡入（进入圣诞树阶段后仍由 data-phase="magic" 规则隐藏） */
+/* 前奏播放时隐藏开场页；前奏结束后开场页淡入（进入圣诞树阶段后仍由 data-phase="magic" 规则隐藏） */
 #app[data-prelude="playing"] .intro {
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: none;
@@ -136,10 +120,6 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
 #app[data-prelude="done"]:not([data-phase="magic"]) .intro {
   opacity: 1; visibility: visible; pointer-events: auto;
   transition: opacity .8s var(--ease) .05s, visibility 0s;
-}
-#app[data-prelude="skipping"]:not([data-phase="magic"]) .intro {
-  opacity: 1; visibility: visible; pointer-events: auto;
-  transition: opacity .45s ease, visibility 0s;
 }
 
 .intro-atmosphere, .intro-atmosphere > * { position: absolute; pointer-events: none; }

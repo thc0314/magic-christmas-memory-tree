@@ -111,8 +111,7 @@ try {
   const preludeBoot = await evaluate(`({
     canvasW: document.querySelector('#preludeCanvas').width,
     canvasH: document.querySelector('#preludeCanvas').height,
-    introHidden: getComputedStyle(document.querySelector('#intro')).visibility === 'hidden',
-    skipText: document.querySelector('.prelude-skip').textContent
+    introHidden: getComputedStyle(document.querySelector('#intro')).visibility === 'hidden'
   })`);
   if (preludeBoot.canvasW < testWidth - 1 || preludeBoot.canvasH < testHeight - 1 || !preludeBoot.introHidden) {
     throw new Error(`Prelude boot failed: ${JSON.stringify(preludeBoot)}`);
@@ -825,30 +824,44 @@ try {
     throw new Error(`Gift keyboard cleanup failed: ${JSON.stringify(finalGiftCleanup)}`);
   }
 
-  // —— 开场前奏：轻触屏幕可跳过并立即进入开场页 ——
-  const skipUrl = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}prelude-skip=${Date.now()}`;
-  await send("Page.navigate", { url: skipUrl });
+  // —— 开场前奏为强制性观看：没有“轻触跳过”提示，轻触屏幕与按键都不会提前结束，播完才进入开场页 ——
+  const restartUrl = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}prelude-mandatory=${Date.now()}`;
+  await send("Page.navigate", { url: restartUrl });
   await waitFor("document.readyState !== 'loading' && !!document.querySelector('#openBtn') && document.querySelectorAll('.memory-card').length === 8 && document.querySelector('#app').dataset.prelude === 'playing'", 90000);
-  await wait(240);
-  const skipTap = { x: Math.round(testWidth / 2), y: Math.round(testHeight * .6) };
-  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: skipTap.x, y: skipTap.y, button: "left", buttons: 1, clickCount: 1 });
-  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: skipTap.x, y: skipTap.y, button: "left", buttons: 0, clickCount: 1 });
-  const skipStarted = Date.now();
-  await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 4000);
-  const skipMs = Date.now() - skipStarted;
+  await wait(300);
+  const skipHint = await evaluate("!!document.querySelector('.prelude-skip') || document.body.textContent.includes('轻触跳过')");
+  const tapPoint = { x: Math.round(testWidth / 2), y: Math.round(testHeight * .6) };
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: tapPoint.x, y: tapPoint.y, button: "left", buttons: 1, clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: tapPoint.x, y: tapPoint.y, button: "left", buttons: 0, clickCount: 1 });
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await wait(800);
+  const stillWatching = await evaluate(`({
+    prelude: document.querySelector('#app').dataset.prelude,
+    preludeVisible: getComputedStyle(document.querySelector('#prelude')).visibility === 'visible',
+    introHidden: getComputedStyle(document.querySelector('#intro')).visibility === 'hidden',
+    phase: document.querySelector('#app').dataset.phase
+  })`);
+  if (skipHint || stillWatching.prelude !== "playing" || !stillWatching.preludeVisible
+    || !stillWatching.introHidden || stillWatching.phase !== "intro") {
+    throw new Error(`Mandatory prelude failed: ${JSON.stringify({ skipHint, stillWatching })}`);
+  }
+  await screenshot("00d-prelude-still-playing");
+  const watchStarted = Date.now();
+  await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 16000);
+  const watchMs = Date.now() - watchStarted;
   await wait(1050);
-  await screenshot("00d-prelude-skipped");
-  const preludeSkipState = await evaluate(`({
+  const afterWatch = await evaluate(`({
     prelude: document.querySelector('#app').dataset.prelude,
     introVisible: getComputedStyle(document.querySelector('#intro')).visibility === 'visible' && Number(getComputedStyle(document.querySelector('#intro')).opacity) > .9,
     preludeHidden: getComputedStyle(document.querySelector('#prelude')).visibility === 'hidden',
     openBtnText: document.querySelector('#openBtnText').textContent
   })`);
-  if (skipMs > 2500 || preludeSkipState.prelude !== "done" || !preludeSkipState.introVisible
-    || !preludeSkipState.preludeHidden || preludeSkipState.openBtnText !== "翻开第一封祝福") {
-    throw new Error(`Prelude skip failed: ${JSON.stringify({ skipMs, preludeSkipState })}`);
+  if (afterWatch.prelude !== "done" || !afterWatch.introVisible || !afterWatch.preludeHidden
+    || afterWatch.openBtnText !== "翻开第一封祝福") {
+    throw new Error(`Mandatory prelude end failed: ${JSON.stringify({ watchMs, afterWatch })}`);
   }
-  const preludeState = { preludeBoot, preludeFlight, preludeEnd, festiveState, skipMs, preludeSkipState };
+  const preludeState = { preludeBoot, preludeFlight, preludeEnd, festiveState, skipHint, stillWatching, watchMs, afterWatch };
   const giftFlowState = {
     giftTrayState,
     wrappedState,
