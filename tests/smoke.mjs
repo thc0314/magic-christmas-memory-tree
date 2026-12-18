@@ -348,22 +348,52 @@ try {
   await wait(320);
   await screenshot("09-light-launch");
   await waitFor("document.querySelector('#greetingMode').classList.contains('is-fireworks')", 4000);
-  await wait(320);
+  await wait(180);
+  const fireworkFrameSample = await evaluate(`new Promise(resolve => {
+    let frames = 0;
+    const started = performance.now();
+    function sample(now) {
+      frames += 1;
+      if (now - started >= 900) resolve({ frames, duration: now - started });
+      else requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  })`);
   const fireworkState = await evaluate(`(() => {
     const canvas = document.querySelector('#fireworksCanvas');
     const context = canvas.getContext('2d');
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
     let litSamples = 0;
-    for (let i = 3; i < pixels.length; i += 64) {
-      if (pixels[i] > 12) litSamples += 1;
+    let minX = canvas.width;
+    let maxX = 0;
+    let minY = canvas.height;
+    let maxY = 0;
+    const stride = 16;
+    for (let i = 3; i < pixels.length; i += stride * 4) {
+      if (pixels[i] > 12) {
+        litSamples += 1;
+        const pixel = Math.floor((i - 3) / 4);
+        const x = pixel % canvas.width;
+        const y = Math.floor(pixel / canvas.width);
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
     }
-    return { litSamples, active: document.querySelector('#greetingMode').classList.contains('is-fireworks') };
+    return {
+      litSamples,
+      active: document.querySelector('#greetingMode').classList.contains('is-fireworks'),
+      spanX: (maxX - minX) / canvas.width,
+      spanY: (maxY - minY) / canvas.height
+    };
   })()`);
-  if (!fireworkState.active || fireworkState.litSamples < 20) {
+  if (!fireworkState.active || fireworkState.litSamples < 20
+    || fireworkState.spanX < .68 || fireworkState.spanY < .32) {
     throw new Error(`Fireworks did not render: ${JSON.stringify(fireworkState)}`);
   }
   await screenshot("10-fireworks");
-  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState, fireworkState })}`);
+  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState, fireworkFrameSample, fireworkState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {

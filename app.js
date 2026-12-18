@@ -1615,11 +1615,15 @@
     ["126,244,191", "207,255,228", "60,192,139"],
     ["255,154,135", "255,225,159", "255,248,225"]
   ];
+  const fireworkAlphaLevels = [.32, .65, 1];
+  const fireworkWidthLevels = [1.35, 2.25, 3.35];
+  const fireworkHeadLevels = [.68, 1.05, 1.5];
+  const fireworkBuckets = Array.from({ length: 27 }, () => []);
 
-  function addFireworkBurst(x, y, count, speed, palette, life = 1.45) {
+  function addFireworkBurst(x, y, count, speed, paletteIndex, life = 1.8) {
     for (let i = 0; i < count; i += 1) {
       const angle = (i / count) * TAU + (random() - .5) * .16;
-      const ring = i % 4 === 0 ? .46 : .72 + random() * .42;
+      const ring = i % 4 === 0 ? .58 : .82 + random() * .34;
       const velocity = speed * ring * (.88 + random() * .2);
       fireworksState.particles.push({
         x,
@@ -1628,38 +1632,42 @@
         previousY: y,
         vx: Math.cos(angle) * velocity,
         vy: Math.sin(angle) * velocity,
-        gravity: 30 + random() * 24,
-        drag: .978 + random() * .012,
-        size: 1 + random() * 2.1,
+        gravity: 16 + random() * 20,
+        drag: .987 + random() * .004,
+        size: 1.15 + random() * 2.35,
         life: 0,
-        maxLife: life * (.72 + random() * .48),
-        color: palette[Math.floor(random() * palette.length)],
+        maxLife: life * (.78 + random() * .42),
+        paletteIndex,
+        shade: Math.floor(random() * 3),
         twinkle: 4 + random() * 8,
         phase: random() * TAU
       });
     }
-    fireworksState.flashes.push({ x, y, life: 0, maxLife: .34, radius: speed * .52 });
+    fireworksState.flashes.push({ x, y, life: 0, maxLife: .78, radius: speed * 1.02 });
   }
 
   function launchFinalFireworks() {
     const width = view.width;
     const height = view.height;
     const apexX = width * .5;
-    const apexY = height * .23;
+    const apexY = height * .31;
+    const mainSpeed = width < 700
+      ? Math.max(width * .86, height * .41)
+      : clamp(width * .52, 420, 680);
     fireworksState.particles.length = 0;
     fireworksState.flashes.length = 0;
     fireworksState.active = true;
-    addFireworkBurst(apexX, apexY, width < 700 ? 112 : 168, width < 700 ? 185 : 235, fireworkPalettes[0], 1.65);
+    addFireworkBurst(apexX, apexY, width < 700 ? 92 : 128, mainSpeed, 0, 2.35);
 
     scheduleWishTask(() => {
-      addFireworkBurst(width * .32, height * .29, width < 700 ? 58 : 82, 130, fireworkPalettes[1], 1.3);
-    }, reducedMotion ? 55 : 240);
+      addFireworkBurst(width * .18, height * .39, width < 700 ? 46 : 64, mainSpeed * .82, 1, 2);
+    }, reducedMotion ? 35 : 130);
     scheduleWishTask(() => {
-      addFireworkBurst(width * .7, height * .25, width < 700 ? 62 : 88, 142, fireworkPalettes[2], 1.35);
-    }, reducedMotion ? 105 : 470);
+      addFireworkBurst(width * .82, height * .34, width < 700 ? 52 : 72, mainSpeed * .86, 2, 2.05);
+    }, reducedMotion ? 75 : 280);
     scheduleWishTask(() => {
-      addFireworkBurst(width * .58, height * .17, width < 700 ? 46 : 70, 118, fireworkPalettes[1], 1.2);
-    }, reducedMotion ? 155 : 720);
+      addFireworkBurst(width * .63, height * .2, width < 700 ? 38 : 52, mainSpeed * .74, 1, 1.85);
+    }, reducedMotion ? 115 : 450);
   }
 
   function drawFireworks(delta) {
@@ -1670,8 +1678,10 @@
 
     fireworksCtx.save();
     fireworksCtx.globalCompositeOperation = "lighter";
+    let flashWriteIndex = 0;
     for (const flash of fireworksState.flashes) {
       flash.life += delta;
+      if (flash.life >= flash.maxLife) continue;
       const progress = clamp(flash.life / flash.maxLife, 0, 1);
       const radius = flash.radius * (.25 + progress * .75);
       const gradient = fireworksCtx.createRadialGradient(flash.x, flash.y, 0, flash.x, flash.y, radius);
@@ -1682,9 +1692,16 @@
       fireworksCtx.beginPath();
       fireworksCtx.arc(flash.x, flash.y, radius, 0, TAU);
       fireworksCtx.fill();
+      fireworksCtx.strokeStyle = `rgba(255,235,184,${(1 - progress) * .42})`;
+      fireworksCtx.lineWidth = 1.2 + progress * 1.4;
+      fireworksCtx.beginPath();
+      fireworksCtx.arc(flash.x, flash.y, radius, 0, TAU);
+      fireworksCtx.stroke();
+      fireworksState.flashes[flashWriteIndex++] = flash;
     }
-    fireworksState.flashes = fireworksState.flashes.filter(flash => flash.life < flash.maxLife);
+    fireworksState.flashes.length = flashWriteIndex;
 
+    for (const bucket of fireworkBuckets) bucket.length = 0;
     let writeIndex = 0;
     for (const particle of fireworksState.particles) {
       particle.life += delta;
@@ -1696,21 +1713,45 @@
       particle.vx *= Math.pow(particle.drag, delta * 60);
       particle.vy = particle.vy * Math.pow(particle.drag, delta * 60) + particle.gravity * delta;
       const remaining = 1 - particle.life / particle.maxLife;
-      const twinkle = .72 + .28 * Math.sin(particle.life * particle.twinkle + particle.phase);
-      const alpha = Math.pow(remaining, 1.35) * twinkle;
-      fireworksCtx.strokeStyle = `rgba(${particle.color},${alpha * .72})`;
-      fireworksCtx.lineWidth = particle.size * .72;
-      fireworksCtx.beginPath();
-      fireworksCtx.moveTo(particle.previousX, particle.previousY);
-      fireworksCtx.lineTo(particle.x, particle.y);
-      fireworksCtx.stroke();
-      fireworksCtx.fillStyle = `rgba(${particle.color},${Math.min(1, alpha * 1.2)})`;
-      fireworksCtx.beginPath();
-      fireworksCtx.arc(particle.x, particle.y, particle.size, 0, TAU);
-      fireworksCtx.fill();
+      const twinkle = .8 + .2 * Math.sin(particle.life * particle.twinkle + particle.phase);
+      const alpha = Math.pow(remaining, .72) * twinkle;
+      const alphaLevel = Math.min(2, Math.floor(alpha * 3));
+      const bucketIndex = particle.paletteIndex * 9 + particle.shade * 3 + alphaLevel;
+      fireworkBuckets[bucketIndex].push(particle);
       fireworksState.particles[writeIndex++] = particle;
     }
     fireworksState.particles.length = writeIndex;
+
+    for (let bucketIndex = 0; bucketIndex < fireworkBuckets.length; bucketIndex += 1) {
+      const bucket = fireworkBuckets[bucketIndex];
+      if (!bucket.length) continue;
+      const paletteIndex = Math.floor(bucketIndex / 9);
+      const shade = Math.floor((bucketIndex % 9) / 3);
+      const alphaLevel = bucketIndex % 3;
+      const color = fireworkPalettes[paletteIndex][shade];
+      const alpha = fireworkAlphaLevels[alphaLevel];
+      fireworksCtx.strokeStyle = `rgba(${color},${alpha * .76})`;
+      fireworksCtx.lineWidth = fireworkWidthLevels[alphaLevel];
+      fireworksCtx.beginPath();
+      const tailSeconds = .065 + alphaLevel * .015;
+      for (const particle of bucket) {
+        fireworksCtx.moveTo(
+          particle.x - particle.vx * tailSeconds,
+          particle.y - particle.vy * tailSeconds
+        );
+        fireworksCtx.lineTo(particle.x, particle.y);
+      }
+      fireworksCtx.stroke();
+      fireworksCtx.fillStyle = `rgba(${color},${alpha})`;
+      fireworksCtx.beginPath();
+      const headSize = fireworkHeadLevels[alphaLevel];
+      for (const particle of bucket) {
+        const size = particle.size * headSize;
+        fireworksCtx.moveTo(particle.x + size, particle.y);
+        fireworksCtx.arc(particle.x, particle.y, size, 0, TAU);
+      }
+      fireworksCtx.fill();
+    }
     fireworksCtx.restore();
     if (!fireworksState.particles.length && !fireworksState.flashes.length) {
       fireworksState.active = false;
@@ -1744,9 +1785,13 @@
       }
     }
 
-    drawSky(time);
-    drawMagicTree(time);
-    if (state.phase === "magic") positionWorldObjects(time);
+    const staticFinalScene = state.phase === "magic"
+      && (greetingMode.classList.contains("is-merging") || greetingMode.classList.contains("is-final-wish"));
+    if (!staticFinalScene) {
+      drawSky(time);
+      drawMagicTree(time);
+      if (state.phase === "magic") positionWorldObjects(time);
+    }
     drawFireworks(delta);
     updateModeUI();
     requestAnimationFrame(animate);
