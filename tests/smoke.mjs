@@ -154,6 +154,25 @@ try {
   if (preludeEnd.prelude !== "done" || !preludeEnd.preludeHidden || !preludeEnd.introVisible) {
     throw new Error(`Prelude end state failed: ${JSON.stringify(preludeEnd)}`);
   }
+  // —— 开场页标题下方多一排“圣诞节快乐”：与标题同字号、只占一行 ——
+  const festiveState = await evaluate(`(() => {
+    const festive = document.querySelector('.title-festive');
+    if (!festive) return null;
+    const h1 = document.querySelector('#introTitle');
+    const rect = festive.getBoundingClientRect();
+    const style = getComputedStyle(festive);
+    return {
+      text: festive.textContent,
+      sameSize: style.fontSize === getComputedStyle(h1).fontSize,
+      singleLine: rect.height < parseFloat(style.fontSize) * 1.6,
+      width: rect.width,
+      insideViewport: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight
+    };
+  })()`);
+  if (!festiveState || festiveState.text !== "圣诞节快乐" || !festiveState.sameSize
+    || !festiveState.singleLine || !festiveState.insideViewport) {
+    throw new Error(`Festive title failed: ${JSON.stringify(festiveState)}`);
+  }
 
   const introFlow = [];
   for (let step = 1; step <= 4; step++) {
@@ -829,7 +848,7 @@ try {
     || !preludeSkipState.preludeHidden || preludeSkipState.openBtnText !== "翻开第一封祝福") {
     throw new Error(`Prelude skip failed: ${JSON.stringify({ skipMs, preludeSkipState })}`);
   }
-  const preludeState = { preludeBoot, preludeFlight, preludeEnd, skipMs, preludeSkipState };
+  const preludeState = { preludeBoot, preludeFlight, preludeEnd, festiveState, skipMs, preludeSkipState };
   const giftFlowState = {
     giftTrayState,
     wrappedState,
