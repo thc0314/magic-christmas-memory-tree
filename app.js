@@ -236,7 +236,8 @@
     sheetOpen: false,
     sound: true,
     wasExpandedBeforeGreeting: false,
-    lastFocus: null
+    lastFocus: null,
+    preludeActive: false
   };
 
   const view = {
@@ -1087,6 +1088,672 @@
     zoomValue.textContent = `${Math.round(state.zoom * 100)}%`;
   }
 
+  // ————— 开场前奏：圣诞老人和驯鹿划过夜空，镜头聚焦到一颗星，星星越来越亮后衔接开场页 —————
+  const PRELUDE_FLY_START = .3;
+  const PRELUDE_FLY_END = 3.9;
+  const PRELUDE_DURATION = 7.4;
+  const PRELUDE_RING_TIMES = [5.25, 6.1, 6.85];
+  const preludeLayer = $("#prelude");
+  const preludeCanvas = $("#preludeCanvas");
+  const preludeCtx = preludeCanvas.getContext("2d");
+  const preludeRandom = mulberry32(241226);
+  const PRELUDE_SKY = {
+    top: [[4, 15, 28], [4, 26, 23]],
+    mid: [[8, 38, 52], [9, 58, 50]],
+    low: [[10, 46, 50], [10, 60, 50]]
+  };
+  const mixRgb = (from, to, amount) =>
+    `rgb(${Math.round(lerp(from[0], to[0], amount))},${Math.round(lerp(from[1], to[1], amount))},${Math.round(lerp(from[2], to[2], amount))})`;
+
+  const preludeState = {
+    active: false,
+    frameId: 0,
+    startTime: 0,
+    lastTime: 0,
+    trailAcc: 0,
+    sparkAcc: 0,
+    trailCount: 0,
+    ringIndex: 0,
+    trail: [],
+    sparks: [],
+    rings: [],
+    stars: [],
+    santa: null,
+    santaSprite: null,
+    moonSprite: null,
+    lights: [
+      [.12, .806], [.17, .8], [.21, .806], [.26, .8], [.33, .794],
+      [.58, .832], [.63, .826], [.68, .832], [.86, .774], [.9, .77]
+    ]
+  };
+
+  function preludeStarY() {
+    return view.height * (view.width <= 700 ? .05 : .07) + 23;
+  }
+
+  function buildPreludeStars() {
+    const count = view.width < 700 ? 210 : 340;
+    preludeState.stars = Array.from({ length: count }, () => ({
+      x: preludeRandom(),
+      y: preludeRandom(),
+      size: .7 + Math.pow(preludeRandom(), 2.2) * 2.5,
+      alpha: .32 + preludeRandom() * .62,
+      twinkle: .6 + preludeRandom() * 2.6,
+      phase: preludeRandom() * TAU,
+      depth: .3 + preludeRandom() * .7,
+      warm: preludeRandom() > .76
+    }));
+  }
+
+  // 雪橇 + 圣诞老人 + 两只驯鹿，一次性画进离屏精灵，动画里只做 drawImage。
+  function createPreludeSantaSprite() {
+    const sprite = document.createElement("canvas");
+    sprite.width = 640;
+    sprite.height = 270;
+    const c = sprite.getContext("2d");
+    const ink = "#081a24";
+    const gold = "#f2cc82";
+    const goldSoft = "rgba(242,205,130,.8)";
+    c.lineCap = "round";
+    c.lineJoin = "round";
+
+    // —— 礼物袋 ——
+    c.fillStyle = "#8a5a35";
+    c.beginPath();
+    c.moveTo(106, 122);
+    c.bezierCurveTo(88, 100, 98, 66, 126, 62);
+    c.bezierCurveTo(152, 58, 168, 80, 158, 118);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#c9965a";
+    c.beginPath();
+    c.ellipse(128, 63, 13, 6.5, -.2, 0, TAU);
+    c.fill();
+    c.strokeStyle = "rgba(255,222,165,.38)";
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(104, 92);
+    c.quadraticCurveTo(128, 76, 156, 88);
+    c.stroke();
+
+    // —— 圣诞老人（身体、头、帽子）——
+    c.fillStyle = "#b93c36";
+    c.beginPath();
+    c.moveTo(140, 88);
+    c.bezierCurveTo(150, 68, 188, 64, 202, 82);
+    c.bezierCurveTo(214, 98, 216, 124, 212, 150);
+    c.bezierCurveTo(184, 158, 152, 154, 134, 140);
+    c.bezierCurveTo(132, 120, 134, 102, 140, 88);
+    c.fill();
+    c.fillStyle = "#f6f0e2";
+    c.beginPath();
+    c.ellipse(186, 82, 26, 12, -.15, 0, TAU);
+    c.fill();
+    const headX = 191;
+    const headY = 53;
+    c.fillStyle = "#f4c79c";
+    c.beginPath();
+    c.arc(headX, headY, 15.5, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(226,110,90,.55)";
+    c.beginPath();
+    c.arc(headX + 6, headY + 4, 4.2, 0, TAU);
+    c.fill();
+    c.fillStyle = "#2c1d17";
+    c.beginPath();
+    c.arc(headX + 6, headY - 2, 1.9, 0, TAU);
+    c.fill();
+    c.fillStyle = "#f8f2e6";
+    c.beginPath();
+    c.moveTo(headX - 14, headY + 2);
+    c.bezierCurveTo(headX - 16, headY + 22, headX + 4, headY + 34, headX + 18, headY + 20);
+    c.bezierCurveTo(headX + 24, headY + 12, headX + 20, headY + 2, headX + 12, headY + 2);
+    c.bezierCurveTo(headX + 4, headY + 10, headX - 6, headY + 8, headX - 14, headY + 2);
+    c.fill();
+    c.fillStyle = "#c8453c";
+    c.beginPath();
+    c.moveTo(headX - 18, headY - 6);
+    c.bezierCurveTo(headX - 14, headY - 30, headX + 14, headY - 40, headX + 34, headY - 24);
+    c.bezierCurveTo(headX + 40, headY - 18, headX + 44, headY - 10, headX + 46, headY - 6);
+    c.bezierCurveTo(headX + 30, headY - 14, headX + 4, headY - 16, headX - 18, headY - 6);
+    c.fill();
+    c.fillStyle = "#f8f2e6";
+    c.beginPath();
+    c.ellipse(headX - 2, headY - 8, 21, 6.5, -.14, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.arc(headX + 48, headY - 4, 6.5, 0, TAU);
+    c.fill();
+
+    // —— 雪橇车身（盖住圣诞老人下半身，像坐在雪橇里）——
+    c.save();
+    c.shadowColor = "rgba(255,214,140,.35)";
+    c.shadowBlur = 9;
+    c.fillStyle = ink;
+    c.beginPath();
+    c.moveTo(56, 112);
+    c.bezierCurveTo(52, 86, 74, 70, 92, 84);
+    c.bezierCurveTo(118, 108, 162, 112, 198, 104);
+    c.quadraticCurveTo(220, 98, 230, 86);
+    c.quadraticCurveTo(248, 92, 240, 116);
+    c.lineTo(232, 160);
+    c.quadraticCurveTo(160, 172, 88, 162);
+    c.quadraticCurveTo(62, 150, 56, 112);
+    c.fill();
+    c.restore();
+    c.strokeStyle = "rgba(242,205,130,.78)";
+    c.lineWidth = 2.6;
+    c.beginPath();
+    c.moveTo(70, 118);
+    c.quadraticCurveTo(140, 138, 226, 122);
+    c.stroke();
+    c.fillStyle = gold;
+    c.fillRect(170, 128, 14, 11);
+    // 滑橇 + 支架
+    c.strokeStyle = gold;
+    c.lineWidth = 5.5;
+    c.beginPath();
+    c.moveTo(58, 176);
+    c.bezierCurveTo(120, 196, 196, 192, 244, 174);
+    c.quadraticCurveTo(268, 162, 256, 142);
+    c.quadraticCurveTo(246, 128, 232, 140);
+    c.stroke();
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(96, 160);
+    c.lineTo(100, 184);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(204, 160);
+    c.lineTo(212, 184);
+    c.stroke();
+
+    // —— 手臂、手套与缰绳 ——
+    c.strokeStyle = "#b93c36";
+    c.lineWidth = 16;
+    c.beginPath();
+    c.moveTo(198, 88);
+    c.quadraticCurveTo(224, 86, 242, 100);
+    c.stroke();
+    c.fillStyle = "#f8f2e6";
+    c.beginPath();
+    c.arc(248, 104, 8.5, 0, TAU);
+    c.fill();
+    c.strokeStyle = "rgba(242,205,130,.55)";
+    c.lineWidth = 2.3;
+    c.beginPath();
+    c.moveTo(252, 106);
+    c.quadraticCurveTo(300, 92, 348, 100);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(348, 100);
+    c.quadraticCurveTo(420, 100, 482, 92);
+    c.stroke();
+
+    // —— 驯鹿（朝右的深色剪影 + 金色鹿角，领头那只带发光红鼻子）——
+    const drawReindeer = (ox, oy, s, lead) => {
+      c.save();
+      c.translate(ox, oy);
+      c.scale(s, s);
+      c.fillStyle = ink;
+      c.strokeStyle = ink;
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.save();
+      c.shadowColor = "rgba(255,214,140,.3)";
+      c.shadowBlur = 9;
+      c.beginPath();
+      c.ellipse(0, 0, 62, 25, -.07, 0, TAU);
+      c.fill();
+      c.lineWidth = 21;
+      c.beginPath();
+      c.moveTo(40, -12);
+      c.quadraticCurveTo(62, -36, 82, -58);
+      c.stroke();
+      c.beginPath();
+      c.ellipse(96, -66, 25, 14, -.32, 0, TAU);
+      c.fill();
+      c.beginPath();
+      c.ellipse(114, -60, 12, 8, -.2, 0, TAU);
+      c.fill();
+      c.beginPath();
+      c.ellipse(80, -78, 9, 4.5, -.9, 0, TAU);
+      c.fill();
+      c.beginPath();
+      c.moveTo(-60, -12);
+      c.quadraticCurveTo(-78, -22, -84, -8);
+      c.quadraticCurveTo(-72, -2, -58, 2);
+      c.fill();
+      c.lineWidth = 8;
+      [[42, 10, 66, 30, 92, 20], [34, 12, 58, 40, 86, 36], [-36, 14, -70, 30, -96, 14], [-46, 12, -76, 40, -102, 32]]
+        .forEach(([x1, y1, cx, cy, x2, y2]) => {
+          c.beginPath();
+          c.moveTo(x1, y1);
+          c.quadraticCurveTo(cx, cy, x2, y2);
+          c.stroke();
+        });
+      c.restore();
+      // 鹿角
+      c.strokeStyle = goldSoft;
+      c.lineWidth = 4.6;
+      const antler = (bx, by, dir) => {
+        c.beginPath();
+        c.moveTo(bx, by);
+        c.quadraticCurveTo(bx + dir * 6, by - 24, bx + dir * 22, by - 46);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(bx + dir * 8, by - 20);
+        c.lineTo(bx + dir * 26, by - 30);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(bx + dir * 2, by - 32);
+        c.lineTo(bx - dir * 12, by - 42);
+        c.stroke();
+      };
+      antler(88, -80, 1);
+      antler(82, -78, -1);
+      // 胸前挽具
+      c.strokeStyle = "rgba(242,205,130,.7)";
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.moveTo(44, -8);
+      c.lineTo(56, 16);
+      c.stroke();
+      if (lead) {
+        c.fillStyle = "#ff6f52";
+        c.shadowColor = "rgba(255,124,84,.95)";
+        c.shadowBlur = 16;
+        c.beginPath();
+        c.arc(126, -58, 4.8, 0, TAU);
+        c.fill();
+        c.shadowBlur = 0;
+      }
+      c.restore();
+    };
+    drawReindeer(346, 120, .78, false);
+    drawReindeer(482, 112, .9, true);
+    return sprite;
+  }
+
+  function createPreludeMoonSprite() {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 220;
+    const c = sprite.getContext("2d");
+    const glow = c.createRadialGradient(110, 110, 0, 110, 110, 110);
+    glow.addColorStop(0, "rgba(240,246,255,.5)");
+    glow.addColorStop(.24, "rgba(198,224,250,.22)");
+    glow.addColorStop(.58, "rgba(140,190,230,.07)");
+    glow.addColorStop(1, "rgba(140,190,230,0)");
+    c.fillStyle = glow;
+    c.fillRect(0, 0, 220, 220);
+    c.fillStyle = "#eef4fa";
+    c.beginPath();
+    c.arc(110, 110, 34, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(196,214,232,.42)";
+    [[98, 100, 7], [122, 118, 5], [112, 92, 4], [104, 124, 3.5]].forEach(([x, y, r]) => {
+      c.beginPath();
+      c.arc(x, y, r, 0, TAU);
+      c.fill();
+    });
+    return sprite;
+  }
+
+  function drawPreludeStar(c, x, y, core, glowRadius, flare, alpha, time) {
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    c.globalAlpha = clamp(alpha, 0, 1);
+    const glow = c.createRadialGradient(x, y, 0, x, y, glowRadius);
+    glow.addColorStop(0, "rgba(255,251,234,1)");
+    glow.addColorStop(.12, "rgba(255,234,176,.94)");
+    glow.addColorStop(.34, "rgba(250,198,96,.42)");
+    glow.addColorStop(.68, "rgba(238,170,70,.11)");
+    glow.addColorStop(1, "rgba(238,170,70,0)");
+    c.fillStyle = glow;
+    c.beginPath();
+    c.arc(x, y, glowRadius, 0, TAU);
+    c.fill();
+    if (flare > .02) {
+      const long = glowRadius * 1.22 * flare;
+      const short = glowRadius * .5 * flare;
+      const breathe = .92 + .08 * Math.sin(time * 5.4);
+      const ray = (length, angle, width) => {
+        c.save();
+        c.translate(x, y);
+        c.rotate(angle);
+        const grad = c.createLinearGradient(0, -length, 0, length);
+        grad.addColorStop(0, "rgba(255,240,200,0)");
+        grad.addColorStop(.5, "rgba(255,247,222,.95)");
+        grad.addColorStop(1, "rgba(255,240,200,0)");
+        c.fillStyle = grad;
+        c.beginPath();
+        c.moveTo(0, -length * breathe);
+        c.quadraticCurveTo(width, 0, 0, length * breathe);
+        c.quadraticCurveTo(-width, 0, 0, -length * breathe);
+        c.fill();
+        c.restore();
+      };
+      ray(long, 0, Math.max(1.3, long * .05));
+      ray(long * .94, Math.PI / 2, Math.max(1.3, long * .05));
+      ray(short * .85, Math.PI / 4, Math.max(.8, short * .035));
+      ray(short * .85, -Math.PI / 4, Math.max(.8, short * .035));
+    }
+    c.fillStyle = "rgba(255,253,244,.98)";
+    c.beginPath();
+    c.arc(x, y, Math.max(1, core), 0, TAU);
+    c.fill();
+    c.restore();
+  }
+
+  function updateAndDrawPreludeSanta(c, t, dt, W, H) {
+    if (t >= PRELUDE_FLY_START && t <= PRELUDE_FLY_END) {
+      const p = (t - PRELUDE_FLY_START) / (PRELUDE_FLY_END - PRELUDE_FLY_START);
+      const spriteW = W < 700 ? Math.min(W * .92, 360) : Math.min(W * .42, 560);
+      const scale = (spriteW / 640) * (.94 + p * .14);
+      const startX = -spriteW * .6;
+      const endX = W + spriteW * .6;
+      const x = lerp(startX, endX, p);
+      const y = H * .43 - Math.sin(p * Math.PI) * H * .12 + Math.sin(t * 2.3) * 4.5;
+      const travel = endX - startX;
+      const slope = (-Math.cos(p * Math.PI) * Math.PI * H * .12 + Math.cos(t * 2.3) * 4.5 * 3.6) / travel;
+      const angle = Math.atan2(slope, 1) * .9 + Math.sin(t * 2.8) * .028;
+      preludeState.santa = { x, y, angle, scale };
+
+      // 雪橇尾部持续洒落金色星尘
+      preludeState.trailAcc += dt;
+      while (preludeState.trailAcc >= .015) {
+        preludeState.trailAcc -= .015;
+        const emit = preludeState.trailCount++;
+        const localX = -230 - preludeRandom() * 90;
+        const localY = 30 + preludeRandom() * 115;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const px = x + (localX * cos - localY * sin) * scale;
+        const py = y + (localX * sin + localY * cos) * scale;
+        const kind = emit % 5 === 0 ? 1 : emit % 5 === 2 ? 2 : 0;
+        preludeState.trail.push({
+          x: px,
+          y: py,
+          vx: -16 - preludeRandom() * 34,
+          vy: 8 + preludeRandom() * 22,
+          age: 0,
+          life: kind === 2 ? .7 + preludeRandom() * .5 : .9 + preludeRandom() * 1.1,
+          size: kind === 2 ? 30 + preludeRandom() * 26 : kind === 1 ? 16 + preludeRandom() * 14 : 8 + preludeRandom() * 11,
+          color: kind === 2 ? 1 : emit % 3,
+          kind
+        });
+      }
+    }
+
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    for (let i = preludeState.trail.length - 1; i >= 0; i -= 1) {
+      const s = preludeState.trail[i];
+      s.age += dt;
+      if (s.age >= s.life) {
+        preludeState.trail[i] = preludeState.trail[preludeState.trail.length - 1];
+        preludeState.trail.pop();
+        continue;
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      const k = s.age / s.life;
+      const alpha = s.kind === 2 ? (1 - k) * .2 : Math.pow(1 - k, 1.5) * (s.kind === 1 ? .62 : .85);
+      const size = s.kind === 2 ? s.size * (1 + k * .8) : s.size * (1 - k * .35);
+      c.globalAlpha = Math.max(0, alpha);
+      const sprite = s.kind === 2 ? getOrbSprite() : getSparkSprite(s.color);
+      c.drawImage(sprite, s.x - size / 2, s.y - size / 2, size, size);
+    }
+    c.restore();
+
+    if (preludeState.santa && t >= PRELUDE_FLY_START && t <= PRELUDE_FLY_END) {
+      const { x, y, angle, scale } = preludeState.santa;
+      c.save();
+      c.translate(x, y);
+      c.rotate(angle);
+      c.drawImage(preludeState.santaSprite, -320 * scale, -135 * scale, 640 * scale, 270 * scale);
+      c.restore();
+    }
+  }
+
+  function drawPreludeFrame(now) {
+    if (!state.preludeActive) return;
+    const rawT = Math.max(0, (now - preludeState.startTime) / 1000);
+    const t = Math.min(rawT, PRELUDE_DURATION);
+    const dt = Math.min(.05, Math.max(.001, (now - preludeState.lastTime) / 1000));
+    preludeState.lastTime = now;
+    const c = preludeCtx;
+    const W = view.width;
+    const H = view.height;
+    const tx = W * .5;
+    const ty = preludeStarY();
+    const endMix = smoothstep(5.0, PRELUDE_DURATION, t);
+    const push = smoothstep(3.4, 5.9, t);
+    const starPower = Math.pow(smoothstep(3.4, PRELUDE_DURATION, t), 1.55);
+
+    // 1) 夜空底色：末段渐变为开场页的墨绿 + 暖金，衔接更自然
+    const sky = c.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, mixRgb(PRELUDE_SKY.top[0], PRELUDE_SKY.top[1], endMix));
+    sky.addColorStop(.56, mixRgb(PRELUDE_SKY.mid[0], PRELUDE_SKY.mid[1], endMix));
+    sky.addColorStop(1, mixRgb(PRELUDE_SKY.low[0], PRELUDE_SKY.low[1], endMix));
+    c.fillStyle = sky;
+    c.fillRect(0, 0, W, H);
+
+    // 2) 月亮：随镜头推向目标星而滑出画面
+    if (preludeState.moonSprite) {
+      c.save();
+      c.globalAlpha = (1 - push) * .95;
+      const moonSize = clamp(Math.min(W, H) * .5, 170, 300);
+      const moonX = tx + (W * .8 - tx) * (1 + push * 2.1);
+      const moonY = ty + (H * .13 - ty) * (1 + push * 2.1);
+      c.drawImage(preludeState.moonSprite, moonX - moonSize / 2, moonY - moonSize / 2, moonSize, moonSize);
+      c.restore();
+    }
+
+    // 3) 星空：镜头推进时所有星星以目标星为中心向外扩散并淡出，像被吸进那颗星
+    for (const star of preludeState.stars) {
+      const z = 1 + push * (.7 + star.depth * 2.8) + endMix * (.22 + star.depth * .38);
+      const sx = tx + (star.x * W - tx) * z + Math.sin(t * .22 + star.phase) * 2.2;
+      const sy = ty + (star.y * H * .84 - ty) * z;
+      if (sx < -4 || sx > W + 4 || sy < -4 || sy > H + 4) continue;
+      const fade = clamp(1 - (z - 1) * .42, 0, 1);
+      if (fade <= .02) continue;
+      const tw = .62 + .38 * Math.sin(t * star.twinkle + star.phase);
+      const alpha = star.alpha * tw * fade * (1 - endMix * .35);
+      const size = Math.max(.4, star.size * (1 + (z - 1) * .5) * (1 - endMix * .3));
+      c.fillStyle = star.warm ? `rgba(255,236,196,${alpha.toFixed(3)})` : `rgba(214,236,255,${alpha.toFixed(3)})`;
+      c.beginPath();
+      c.arc(sx, sy, size, 0, TAU);
+      c.fill();
+      if (star.size > 2.4 && tw > .8) {
+        c.fillStyle = star.warm
+          ? `rgba(255,224,160,${(alpha * .18).toFixed(3)})`
+          : `rgba(190,225,255,${(alpha * .16).toFixed(3)})`;
+        c.beginPath();
+        c.arc(sx, sy, size * 3.2, 0, TAU);
+        c.fill();
+      }
+    }
+
+    // 4) 远山与小镇灯火（推进时下沉淡出）
+    const hillShift = push * H * .14;
+    c.save();
+    c.globalAlpha = clamp(1 - push * .92, 0, 1);
+    c.fillStyle = mixRgb([3, 16, 22], [4, 30, 27], endMix);
+    c.beginPath();
+    c.moveTo(0, H * .8 + hillShift);
+    c.quadraticCurveTo(W * .16, H * .745 + hillShift, W * .34, H * .79 + hillShift);
+    c.quadraticCurveTo(W * .52, H * .83 + hillShift, W * .68, H * .775 + hillShift);
+    c.quadraticCurveTo(W * .86, H * .73 + hillShift, W, H * .8 + hillShift);
+    c.lineTo(W, H + 10);
+    c.lineTo(0, H + 10);
+    c.closePath();
+    c.fill();
+    c.fillStyle = mixRgb([2, 10, 15], [3, 20, 18], endMix);
+    c.beginPath();
+    c.moveTo(0, H * .88 + hillShift);
+    c.quadraticCurveTo(W * .3, H * .83 + hillShift, W * .55, H * .87 + hillShift);
+    c.quadraticCurveTo(W * .8, H * .91 + hillShift, W, H * .86 + hillShift);
+    c.lineTo(W, H + 10);
+    c.lineTo(0, H + 10);
+    c.closePath();
+    c.fill();
+    for (const [lx, ly] of preludeState.lights) {
+      const px = lx * W;
+      const py = ly * H + hillShift;
+      const flicker = .65 + .35 * Math.sin(t * 3 + lx * 40);
+      c.fillStyle = `rgba(255,196,110,${(.75 * flicker).toFixed(3)})`;
+      c.beginPath();
+      c.arc(px, py, 1.5 + ly * 1.6, 0, TAU);
+      c.fill();
+      c.fillStyle = `rgba(255,176,80,${(.18 * flicker).toFixed(3)})`;
+      c.beginPath();
+      c.arc(px, py, 6 + ly * 5, 0, TAU);
+      c.fill();
+    }
+    c.restore();
+
+    // 5) 雪橇、圣诞老人、驯鹿与金色尾迹
+    updateAndDrawPreludeSanta(c, t, dt, W, H);
+
+    // 6) 目标星迸出的星屑
+    if (t >= 5.1 && t < PRELUDE_DURATION) {
+      preludeState.sparkAcc += dt * 46;
+      while (preludeState.sparkAcc >= 1) {
+        preludeState.sparkAcc -= 1;
+        const angle = preludeRandom() * TAU;
+        const speed = 26 + preludeRandom() * 130 * (.5 + starPower);
+        preludeState.sparks.push({
+          x: tx,
+          y: ty,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed * .9,
+          age: 0,
+          life: .8 + preludeRandom() * .9,
+          size: 8 + preludeRandom() * 13,
+          color: preludeRandom() < .6 ? 0 : (preludeRandom() < .5 ? 2 : 1)
+        });
+      }
+    }
+    if (preludeState.sparks.length) {
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      for (let i = preludeState.sparks.length - 1; i >= 0; i -= 1) {
+        const s = preludeState.sparks[i];
+        s.age += dt;
+        if (s.age >= s.life) {
+          preludeState.sparks[i] = preludeState.sparks[preludeState.sparks.length - 1];
+          preludeState.sparks.pop();
+          continue;
+        }
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vx *= .985;
+        s.vy = s.vy * .985 + 14 * dt;
+        const k = s.age / s.life;
+        c.globalAlpha = Math.max(0, Math.pow(1 - k, 1.4));
+        const size = s.size * (1 - k * .4);
+        c.drawImage(getSparkSprite(s.color), s.x - size / 2, s.y - size / 2, size, size);
+      }
+      c.restore();
+    }
+
+    // 7) 扩散的光环
+    while (preludeState.ringIndex < PRELUDE_RING_TIMES.length && t >= PRELUDE_RING_TIMES[preludeState.ringIndex]) {
+      preludeState.rings.push({ born: PRELUDE_RING_TIMES[preludeState.ringIndex] });
+      preludeState.ringIndex += 1;
+    }
+    for (let i = preludeState.rings.length - 1; i >= 0; i -= 1) {
+      const age = (t - preludeState.rings[i].born) / 1.05;
+      if (age >= 1) {
+        preludeState.rings.splice(i, 1);
+        continue;
+      }
+      const radius = 16 + (1 - Math.pow(1 - age, 2.2)) * H * .36;
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      c.strokeStyle = `rgba(255,228,164,${(Math.pow(1 - age, 1.6) * .5).toFixed(3)})`;
+      c.lineWidth = 1.6 + (1 - age) * 1.6;
+      c.beginPath();
+      c.ellipse(tx, ty, radius, radius * .94, 0, 0, TAU);
+      c.stroke();
+      c.restore();
+    }
+
+    // 8) 目标星：先轻轻闪烁，镜头聚焦后越来越大、越来越亮
+    const twinkle = .84 + .16 * Math.sin(t * (3.2 + starPower * 8));
+    const core = 1.8 + starPower * 12.5 * twinkle;
+    const glowRadius = 18 + starPower * H * .32;
+    const flare = smoothstep(4.3, PRELUDE_DURATION, t);
+    drawPreludeStar(c, tx, ty, core, glowRadius, flare, .88 + .12 * twinkle, t);
+    if (endMix > .01) {
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      const halo = c.createRadialGradient(tx, ty, 0, tx, ty, H * .8);
+      halo.addColorStop(0, `rgba(244,214,150,${(.18 * endMix).toFixed(3)})`);
+      halo.addColorStop(.4, `rgba(74,160,120,${(.12 * endMix).toFixed(3)})`);
+      halo.addColorStop(1, "rgba(74,160,120,0)");
+      c.fillStyle = halo;
+      c.fillRect(0, 0, W, H);
+      c.restore();
+    }
+
+    if (rawT >= PRELUDE_DURATION) {
+      finishPrelude(false);
+      return;
+    }
+    preludeState.frameId = requestAnimationFrame(drawPreludeFrame);
+  }
+
+  function startPrelude() {
+    if (reducedMotion) {
+      app.dataset.prelude = "done";
+      resumeSceneLoop();
+      return;
+    }
+    app.dataset.prelude = "playing";
+    state.preludeActive = true;
+    fitCanvas(preludeCanvas, preludeCtx);
+    if (!preludeState.stars.length) buildPreludeStars();
+    if (!preludeState.santaSprite) preludeState.santaSprite = createPreludeSantaSprite();
+    if (!preludeState.moonSprite) preludeState.moonSprite = createPreludeMoonSprite();
+    preludeState.trail.length = 0;
+    preludeState.sparks.length = 0;
+    preludeState.rings.length = 0;
+    preludeState.ringIndex = 0;
+    preludeState.trailAcc = 0;
+    preludeState.sparkAcc = 0;
+    preludeState.trailCount = 0;
+    preludeState.santa = null;
+    preludeState.active = true;
+    const now = performance.now();
+    preludeState.startTime = now;
+    preludeState.lastTime = now;
+    cancelAnimationFrame(preludeState.frameId);
+    preludeState.frameId = requestAnimationFrame(drawPreludeFrame);
+  }
+
+  function finishPrelude(skipped = false) {
+    if (!state.preludeActive) return;
+    state.preludeActive = false;
+    preludeState.active = false;
+    cancelAnimationFrame(preludeState.frameId);
+    preludeState.frameId = 0;
+    if (skipped) {
+      app.dataset.prelude = "skipping";
+      window.setTimeout(() => {
+        if (app.dataset.prelude === "skipping") app.dataset.prelude = "done";
+      }, 380);
+    } else {
+      app.dataset.prelude = "done";
+    }
+    resumeSceneLoop();
+  }
+
+  function skipPrelude() {
+    finishPrelude(true);
+  }
+
   // ————— 开场到圣诞树 ——————
   function renderIntroStep(step) {
     const nextStep = clamp(step, 0, introMessages.length - 1);
@@ -1126,6 +1793,10 @@
   }
 
   function nextIntroStep() {
+    if (state.preludeActive) {
+      skipPrelude();
+      return;
+    }
     if (state.phase !== "intro") return;
     if (state.introStep < introMessages.length - 1) {
       renderIntroStep(state.introStep + 1);
@@ -1135,6 +1806,10 @@
   }
 
   function previousIntroStep() {
+    if (state.preludeActive) {
+      skipPrelude();
+      return;
+    }
     if (state.phase !== "intro" || state.introStep <= 0) return;
     renderIntroStep(state.introStep - 1);
   }
@@ -2009,6 +2684,7 @@
     window.addEventListener("resize", () => {
       fitCanvas(starCanvas, starCtx);
       fitCanvas(treeCanvas, treeCtx);
+      fitCanvas(preludeCanvas, preludeCtx);
       fitFireworksCanvas();
       syncComposerViewport();
     });
@@ -2017,9 +2693,23 @@
       window.visualViewport.addEventListener("scroll", syncComposerViewport);
     }
 
+    // 开场前奏：轻触任意位置跳过
+    preludeLayer.addEventListener("pointerdown", event => {
+      if (!state.preludeActive) return;
+      event.preventDefault();
+      skipPrelude();
+    });
+
     window.addEventListener("keydown", event => {
       const tag = document.activeElement && document.activeElement.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA";
+      if (state.preludeActive) {
+        if (["Enter", " ", "Escape", "ArrowRight", "ArrowLeft"].includes(event.key)) {
+          event.preventDefault();
+          skipPrelude();
+        }
+        return;
+      }
       if (event.key === "Escape") {
         if (state.modalOpen) closeMemory();
         else if (state.giftModalOpen) closeGiftModal();
@@ -2438,7 +3128,7 @@
     updateMemoryCount();
     updateModeUI();
     renderWish(0, false);
-    resumeSceneLoop();
+    startPrelude();
   }
 
   init();

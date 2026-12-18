@@ -105,8 +105,53 @@ try {
   });
   await send("Page.navigate", { url: baseUrl });
   await waitFor("document.readyState === 'complete' && !!document.querySelector('#openBtn')");
-  await wait(900);
+
+  // —— 开场前奏：圣诞老人和驯鹿划过夜空 → 镜头聚到一颗星并越来越亮 → 过渡到开场页 ——
+  await waitFor("document.querySelector('#app').dataset.prelude === 'playing' && getComputedStyle(document.querySelector('#prelude')).visibility === 'visible'", 4000);
+  const preludeBoot = await evaluate(`({
+    canvasW: document.querySelector('#preludeCanvas').width,
+    canvasH: document.querySelector('#preludeCanvas').height,
+    introHidden: getComputedStyle(document.querySelector('#intro')).visibility === 'hidden',
+    skipText: document.querySelector('.prelude-skip').textContent
+  })`);
+  if (preludeBoot.canvasW < testWidth - 1 || preludeBoot.canvasH < testHeight - 1 || !preludeBoot.introHidden) {
+    throw new Error(`Prelude boot failed: ${JSON.stringify(preludeBoot)}`);
+  }
+  await wait(1750);
+  await screenshot("00-prelude-santa");
+  const preludeFlight = await evaluate(`(() => {
+    const canvas = document.querySelector('#preludeCanvas');
+    const ctx = canvas.getContext('2d');
+    const { width, height } = canvas;
+    const data = ctx.getImageData(0, 0, width, height).data;
+    let lit = 0, warm = 0;
+    for (let y = 0; y < height; y += 4) {
+      for (let x = 0; x < width; x += 4) {
+        const i = (y * width + x) * 4;
+        if (data[i + 3] > 8) {
+          lit += 1;
+          if (data[i] > data[i + 2] + 22 && data[i] > 140) warm += 1;
+        }
+      }
+    }
+    return { lit, warm, playing: document.querySelector('#app').dataset.prelude };
+  })()`);
+  if (preludeFlight.playing !== "playing" || preludeFlight.lit < 500 || preludeFlight.warm < 4) {
+    throw new Error(`Prelude flight frame failed: ${JSON.stringify(preludeFlight)}`);
+  }
+  await wait(4600);
+  await screenshot("00b-prelude-star");
+  await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 8000);
+  await wait(1050);
   await screenshot("01-intro");
+  const preludeEnd = await evaluate(`({
+    prelude: document.querySelector('#app').dataset.prelude,
+    preludeHidden: getComputedStyle(document.querySelector('#prelude')).visibility === 'hidden',
+    introVisible: getComputedStyle(document.querySelector('#intro')).visibility === 'visible' && Number(getComputedStyle(document.querySelector('#intro')).opacity) > .9
+  })`);
+  if (preludeEnd.prelude !== "done" || !preludeEnd.preludeHidden || !preludeEnd.introVisible) {
+    throw new Error(`Prelude end state failed: ${JSON.stringify(preludeEnd)}`);
+  }
 
   const introFlow = [];
   for (let step = 1; step <= 4; step++) {
@@ -758,6 +803,31 @@ try {
   if (finalGiftCleanup.gifts !== "false" || finalGiftCleanup.modalOpen || finalGiftCleanup.giftHidden !== "true") {
     throw new Error(`Gift keyboard cleanup failed: ${JSON.stringify(finalGiftCleanup)}`);
   }
+
+  // —— 开场前奏：轻触屏幕可跳过并立即进入开场页 ——
+  const skipUrl = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}prelude-skip=${Date.now()}`;
+  await send("Page.navigate", { url: skipUrl });
+  await waitFor("document.readyState !== 'loading' && !!document.querySelector('#openBtn') && document.querySelectorAll('.memory-card').length === 8 && document.querySelector('#app').dataset.prelude === 'playing'", 90000);
+  await wait(240);
+  const skipTap = { x: Math.round(testWidth / 2), y: Math.round(testHeight * .6) };
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: skipTap.x, y: skipTap.y, button: "left", buttons: 1, clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: skipTap.x, y: skipTap.y, button: "left", buttons: 0, clickCount: 1 });
+  const skipStarted = Date.now();
+  await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 4000);
+  const skipMs = Date.now() - skipStarted;
+  await wait(1050);
+  await screenshot("00c-prelude-skipped");
+  const preludeSkipState = await evaluate(`({
+    prelude: document.querySelector('#app').dataset.prelude,
+    introVisible: getComputedStyle(document.querySelector('#intro')).visibility === 'visible' && Number(getComputedStyle(document.querySelector('#intro')).opacity) > .9,
+    preludeHidden: getComputedStyle(document.querySelector('#prelude')).visibility === 'hidden',
+    openBtnText: document.querySelector('#openBtnText').textContent
+  })`);
+  if (skipMs > 2500 || preludeSkipState.prelude !== "done" || !preludeSkipState.introVisible
+    || !preludeSkipState.preludeHidden || preludeSkipState.openBtnText !== "翻开第一封祝福") {
+    throw new Error(`Prelude skip failed: ${JSON.stringify({ skipMs, preludeSkipState })}`);
+  }
+  const preludeState = { preludeBoot, preludeFlight, preludeEnd, skipMs, preludeSkipState };
   const giftFlowState = {
     giftTrayState,
     wrappedState,
@@ -771,7 +841,7 @@ try {
     finalGiftCleanup
   };
 
-  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, galleryState, memoryChecks, uploadRemovedState, wishPageState, composerState, finalState, transitionFrameSample, fireworkFrameSample, fireworkState, cleanupState, giftFlowState })}`);
+  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, preludeState, tapState, expandedState, galleryState, memoryChecks, uploadRemovedState, wishPageState, composerState, finalState, transitionFrameSample, fireworkFrameSample, fireworkState, cleanupState, giftFlowState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {
