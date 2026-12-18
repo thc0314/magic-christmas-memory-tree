@@ -77,8 +77,7 @@
       <header class="intro-top">
         <p class="eyebrow"><span></span>A LITTLE GIFT OF LIGHT<span></span></p>
         <button class="greeting-pill" type="button" id="introDedication">
-          献给特别的你
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.2-1 10.6-10.6a1.9 1.9 0 00-2.7-2.7L5.5 16.3 4 20z"/><path d="M14.8 7l2.7 2.7"/></svg>
+          献给特别的033
         </button>
         <h1 id="introTitle">把星光<br><em>送给你</em></h1>
         <p class="title-en">AURORA &amp; STARLIGHT</p>
@@ -177,18 +176,41 @@
       <section class="greeting-mode" id="greetingMode" aria-hidden="true" aria-live="polite">
         <div class="greeting-halo" aria-hidden="true"></div>
         <div class="wish-cards" id="wishCards">
-          <div class="wish-card" data-draggable style="--x:8%;--y:18%;--r:-7deg"><small>✦</small><span>Warm Wishes</span></div>
-          <div class="wish-card" data-draggable style="--x:6%;--y:54%;--r:3deg"><small>✦</small><span>Peace &amp; Love</span></div>
-          <div class="wish-card" data-draggable style="--x:22%;--y:80%;--r:-8deg"><small>✦</small><span>Winter Stars</span></div>
-          <div class="wish-card light" data-draggable style="--x:84%;--y:15%;--r:5deg"><small>✦</small><span>Cozy Moments</span></div>
-          <div class="wish-card" data-draggable style="--x:87%;--y:40%;--r:-4deg"><small>✦</small><span>Holiday Cheer</span></div>
-          <div class="wish-card" data-draggable style="--x:77%;--y:71%;--r:5deg"><small>✦</small><span>Home for Christmas</span></div>
-          <div class="wish-card light" data-draggable style="--x:30%;--y:88%;--r:7deg"><small>✦</small><span>Season of Peace</span></div>
+          <button type="button" class="wish-card" data-draggable style="--x:8%;--y:18%;--r:-7deg"><small>✦</small><span>Warm Wishes</span></button>
+          <button type="button" class="wish-card" data-draggable style="--x:6%;--y:54%;--r:3deg"><small>✦</small><span>Peace &amp; Love</span></button>
+          <button type="button" class="wish-card" data-draggable style="--x:22%;--y:80%;--r:-8deg"><small>✦</small><span>Winter Stars</span></button>
+          <button type="button" class="wish-card light" data-draggable style="--x:84%;--y:15%;--r:5deg"><small>✦</small><span>Cozy Moments</span></button>
+          <button type="button" class="wish-card" data-draggable style="--x:87%;--y:40%;--r:-4deg"><small>✦</small><span>Holiday Cheer</span></button>
+          <button type="button" class="wish-card" data-draggable style="--x:77%;--y:71%;--r:5deg"><small>✦</small><span>Home for Christmas</span></button>
+          <button type="button" class="wish-card light" data-draggable style="--x:30%;--y:88%;--r:7deg"><small>✦</small><span>Season of Peace</span></button>
+        </div>
+        <div class="wish-page-hint" id="wishPageHint">
+          <span>第 3 页 · 愿望之页</span>
+          <b>轻触任意信封，写下你的愿望</b>
         </div>
         <div class="greeting-copy">
           <p class="greeting-kicker">A WISH FOR YOU</p>
           <h2 id="wishText">May your Christmas be filled with joy, happiness, and warm holiday cheer.</h2>
           <p id="wishSubtext">A season of peace, love, and beautiful memories.</p>
+        </div>
+        <div class="wish-composer" id="wishComposer" aria-hidden="true">
+          <button class="composer-backdrop" id="composerBackdrop" type="button" aria-label="取消写愿望"></button>
+          <form class="composer-card" id="wishForm">
+            <button class="composer-close" id="composerClose" type="button" aria-label="关闭">×</button>
+            <p class="composer-kicker">SEAL A WISH</p>
+            <h3>把愿望写进信封</h3>
+            <p class="composer-lead">字句会被折进金色信封，交给今晚的星光。</p>
+            <label for="wishInput">你的愿望</label>
+            <textarea id="wishInput" name="wish" rows="3" maxlength="60" placeholder="写下此刻最想实现的愿望…"></textarea>
+            <div class="composer-meta">
+              <span id="wishCharCount">0 / 60</span>
+              <span>封存后，信封会替你保守秘密</span>
+            </div>
+            <div class="composer-actions">
+              <button class="composer-cancel" id="composerCancel" type="button">再想想</button>
+              <button class="composer-submit" type="submit">收进信封 <span>✦</span></button>
+            </div>
+          </form>
         </div>
         <div class="greeting-controls">
           <button id="wishPrev" type="button" aria-label="上一句祝福">‹</button>

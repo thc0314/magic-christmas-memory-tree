@@ -156,12 +156,36 @@ try {
   await waitFor("document.querySelector('#app').dataset.greeting === 'true'");
   await screenshot("05-wish");
 
+  await evaluate("document.querySelector('#wishNext').click()");
+  await wait(260);
+  await evaluate("document.querySelector('#wishNext').click()");
+  await wait(300);
+  await waitFor("document.querySelector('#greetingMode').classList.contains('is-wish-page')");
+  await screenshot("06-wish-page");
+
+  await evaluate("document.querySelector('.wish-card').click()");
+  await wait(260);
+  await waitFor("document.querySelector('#wishComposer').classList.contains('is-open')");
+  await screenshot("07-compose-wish");
+  await evaluate(`(() => {
+    const input = document.querySelector('#wishInput');
+    input.value = '愿每一个认真许下的愿望都被温柔听见';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#wishForm').requestSubmit();
+  })()`);
+  await waitFor("document.querySelector('#greetingMode').classList.contains('is-final-wish')", 6000);
+  await wait(450);
+  await screenshot("08-final-wish");
+
   const finalState = await evaluate(`({
     greeting: document.querySelector('#app').dataset.greeting,
     wish: document.querySelector('#wishIndex').textContent,
+    blessing: document.querySelector('#wishText').textContent,
+    finalWish: document.querySelector('#greetingMode').classList.contains('is-final-wish'),
     overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight
   })`);
-  if (finalState.greeting !== "true" || finalState.overflow) {
+  if (finalState.greeting !== "true" || !finalState.finalWish
+    || finalState.blessing !== "033的愿望一定会实现" || finalState.overflow) {
     throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
   }
   console.log(`state: ${JSON.stringify({ expandedState, uploadState, finalState })}`);

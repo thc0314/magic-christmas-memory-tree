@@ -34,6 +34,12 @@
   const wishText = $("#wishText");
   const wishSubtext = $("#wishSubtext");
   const wishIndex = $("#wishIndex");
+  const wishCards = $$(".wish-card", $("#wishCards"));
+  const wishComposer = $("#wishComposer");
+  const wishForm = $("#wishForm");
+  const wishInput = $("#wishInput");
+  const wishCharCount = $("#wishCharCount");
+  const finalBlessing = "033的愿望一定会实现";
   const memoryModal = $("#memoryModal");
   const aboutSheet = $("#aboutSheet");
   const toast = $("#toast");
@@ -110,6 +116,8 @@
     dragging: false,
     greeting: false,
     wish: 0,
+    wishSelectedCard: null,
+    wishComposerOpen: false,
     memory: 0,
     modalOpen: false,
     sheetOpen: false,
@@ -853,17 +861,64 @@
   }
 
   // ————— 祝福语模式 —————
+  const wishTimers = new Set();
+
+  function scheduleWishTask(callback, delay) {
+    const timer = window.setTimeout(() => {
+      wishTimers.delete(timer);
+      callback();
+    }, delay);
+    wishTimers.add(timer);
+    return timer;
+  }
+
+  function clearWishTasks() {
+    for (const timer of wishTimers) window.clearTimeout(timer);
+    wishTimers.clear();
+  }
+
+  function updateWishCardAccess() {
+    const writable = greetingMode.classList.contains("is-wish-page");
+    for (const card of wishCards) {
+      const label = card.querySelector("span").dataset.originalLabel || card.querySelector("span").textContent;
+      card.setAttribute("aria-label", writable ? `信封：${label}，点击写下愿望` : `贺卡：${label}，可以拖动`);
+    }
+  }
+
+  function resetWishFlow() {
+    clearWishTasks();
+    closeWishComposer(false);
+    greetingMode.classList.remove("is-wish-page", "is-writing", "is-merging", "is-final-wish");
+    for (const card of wishCards) {
+      card.classList.remove("is-selected", "has-written-wish");
+      card.dataset.suppressClick = "false";
+      card.dataset.dx = "0";
+      card.dataset.dy = "0";
+      card.style.setProperty("--dx", "0px");
+      card.style.setProperty("--dy", "0px");
+      card.style.removeProperty("animation");
+      const span = card.querySelector("span");
+      if (span.dataset.originalLabel) span.textContent = span.dataset.originalLabel;
+    }
+    wishText.classList.remove("is-changing");
+    state.wishSelectedCard = null;
+    updateWishCardAccess();
+  }
+
   function renderWish(index, animated = true) {
+    resetWishFlow();
     state.wish = (index + wishes.length) % wishes.length;
     const apply = () => {
       wishText.textContent = wishes[state.wish].text;
       wishSubtext.textContent = wishes[state.wish].subtext;
       wishIndex.textContent = `${state.wish + 1} / ${wishes.length}`;
       wishText.classList.remove("is-changing");
+      greetingMode.classList.toggle("is-wish-page", state.wish === wishes.length - 1);
+      updateWishCardAccess();
     };
     if (animated) {
       wishText.classList.add("is-changing");
-      window.setTimeout(apply, reducedMotion ? 0 : 180);
+      scheduleWishTask(apply, reducedMotion ? 0 : 180);
     } else {
       apply();
     }
@@ -884,6 +939,7 @@
 
   function closeGreeting() {
     if (!state.greeting) return;
+    resetWishFlow();
     state.greeting = false;
     app.dataset.greeting = "false";
     greetingMode.setAttribute("aria-hidden", "true");
@@ -892,13 +948,92 @@
     window.setTimeout(() => expandBtn.focus({ preventScroll: true }), 100);
   }
 
+  function closeWishComposer(restoreFocus = true) {
+    const card = state.wishSelectedCard;
+    wishComposer.classList.remove("is-open");
+    wishComposer.setAttribute("aria-hidden", "true");
+    greetingMode.classList.remove("is-writing");
+    if (card) card.classList.remove("is-selected");
+    state.wishComposerOpen = false;
+    if (restoreFocus && card) card.focus({ preventScroll: true });
+  }
+
+  function openWishComposer(card) {
+    if (!greetingMode.classList.contains("is-wish-page")
+      || greetingMode.classList.contains("is-merging")
+      || greetingMode.classList.contains("is-final-wish")) return;
+    state.wishSelectedCard = card;
+    state.wishComposerOpen = true;
+    wishInput.value = "";
+    wishCharCount.textContent = `0 / ${wishInput.maxLength}`;
+    card.classList.add("is-selected");
+    greetingMode.classList.add("is-writing");
+    wishComposer.classList.add("is-open");
+    wishComposer.setAttribute("aria-hidden", "false");
+    playChime("memory");
+    window.setTimeout(() => wishInput.focus({ preventScroll: true }), 120);
+  }
+
+  function startWishMerge() {
+    const centerX = window.innerWidth / 2;
+    const centerY = window.innerHeight * .48;
+    const visibleCards = wishCards.filter(card => window.getComputedStyle(card).display !== "none");
+    visibleCards.forEach((card, index) => {
+      const rect = card.getBoundingClientRect();
+      const mergeX = centerX - (rect.left + rect.width / 2);
+      const mergeY = centerY - (rect.top + rect.height / 2);
+      card.style.setProperty("--merge-x", `${mergeX.toFixed(1)}px`);
+      card.style.setProperty("--merge-y", `${mergeY.toFixed(1)}px`);
+      card.style.setProperty("--merge-mid-x", `${(mergeX * .58).toFixed(1)}px`);
+      card.style.setProperty(
+        "--merge-mid-y",
+        `${(mergeY * .58 + (index % 2 ? 42 : -36)).toFixed(1)}px`
+      );
+      card.style.setProperty("--merge-delay", `${(index * .035).toFixed(3)}s`);
+    });
+    greetingMode.classList.remove("is-writing");
+    greetingMode.classList.add("is-merging");
+    playChime("wish");
+
+    scheduleWishTask(() => {
+      greetingMode.classList.remove("is-merging");
+      greetingMode.classList.add("is-final-wish");
+      wishText.textContent = finalBlessing;
+      wishSubtext.textContent = "所有信封已经化作今晚最亮的祝福。";
+      wishIndex.textContent = "✦";
+      playChime("expand");
+    }, reducedMotion ? 90 : 1460);
+  }
+
+  function submitWishForm() {
+    const value = wishInput.value.trim();
+    if (!value) {
+      wishForm.classList.remove("is-shaking");
+      void wishForm.offsetWidth;
+      wishForm.classList.add("is-shaking");
+      wishInput.focus({ preventScroll: true });
+      return;
+    }
+    const selectedCard = state.wishSelectedCard;
+    closeWishComposer(false);
+    if (selectedCard) {
+      selectedCard.querySelector("span").textContent = value;
+      selectedCard.classList.add("has-written-wish");
+    }
+    showToast("愿望已经封进金色信封", 1800);
+    scheduleWishTask(startWishMerge, reducedMotion ? 70 : 620);
+  }
+
   function setupDraggableCards() {
-    for (const card of $$("[data-draggable]", $("#wishCards"))) {
+    for (const card of wishCards) {
+      const label = card.querySelector("span");
+      label.dataset.originalLabel = label.textContent;
       let startX = 0;
       let startY = 0;
       let originX = 0;
       let originY = 0;
       let pointerId = null;
+      let moved = false;
 
       card.addEventListener("pointerdown", event => {
         pointerId = event.pointerId;
@@ -906,14 +1041,19 @@
         startY = event.clientY;
         originX = Number(card.dataset.dx || 0);
         originY = Number(card.dataset.dy || 0);
+        moved = false;
+        card.dataset.suppressClick = "false";
         card.setPointerCapture(pointerId);
         card.style.animationPlayState = "paused";
-        event.preventDefault();
       });
       card.addEventListener("pointermove", event => {
         if (event.pointerId !== pointerId) return;
-        const dx = clamp(originX + event.clientX - startX, -180, 180);
-        const dy = clamp(originY + event.clientY - startY, -140, 140);
+        const deltaX = event.clientX - startX;
+        const deltaY = event.clientY - startY;
+        if (!moved && Math.hypot(deltaX, deltaY) < 5) return;
+        moved = true;
+        const dx = clamp(originX + deltaX, -180, 180);
+        const dy = clamp(originY + deltaY, -140, 140);
         card.dataset.dx = String(dx);
         card.dataset.dy = String(dy);
         card.style.setProperty("--dx", `${dx}px`);
@@ -922,11 +1062,23 @@
       const release = event => {
         if (event.pointerId !== pointerId) return;
         pointerId = null;
+        if (moved) card.dataset.suppressClick = "true";
         card.style.animationPlayState = "";
+        window.setTimeout(() => {
+          card.dataset.suppressClick = "false";
+        }, 90);
       };
       card.addEventListener("pointerup", release);
       card.addEventListener("pointercancel", release);
+      card.addEventListener("click", event => {
+        if (card.dataset.suppressClick === "true") {
+          event.preventDefault();
+          return;
+        }
+        if (greetingMode.classList.contains("is-wish-page")) openWishComposer(card);
+      });
     }
+    updateWishCardAccess();
   }
 
   // ————— 玩法说明与上传 —————
@@ -1049,6 +1201,17 @@
       renderWish(state.wish + 1);
       playChime("memory");
     });
+    wishForm.addEventListener("submit", event => {
+      event.preventDefault();
+      submitWishForm();
+    });
+    wishInput.addEventListener("input", () => {
+      wishCharCount.textContent = `${wishInput.value.length} / ${wishInput.maxLength}`;
+      wishForm.classList.remove("is-shaking");
+    });
+    $("#composerClose").addEventListener("click", () => closeWishComposer());
+    $("#composerCancel").addEventListener("click", () => closeWishComposer());
+    $("#composerBackdrop").addEventListener("click", () => closeWishComposer());
 
     expansionRange.addEventListener("input", () => {
       setExpansionTarget(Number(expansionRange.value) / 100);
@@ -1095,6 +1258,7 @@
       if (event.key === "Escape") {
         if (state.modalOpen) closeMemory();
         else if (state.sheetOpen) closeSheet();
+        else if (state.wishComposerOpen) closeWishComposer();
         else if (state.greeting) closeGreeting();
       }
       if (state.modalOpen) {
