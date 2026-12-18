@@ -39,6 +39,8 @@
   const wishForm = $("#wishForm");
   const wishInput = $("#wishInput");
   const wishCharCount = $("#wishCharCount");
+  const wishHintText = $("#wishHintText");
+  const wishProgress = $("#wishProgress");
   const finalBlessing = "033的愿望一定会实现";
   const memoryModal = $("#memoryModal");
   const aboutSheet = $("#aboutSheet");
@@ -1000,11 +1002,39 @@
     wishTimers.clear();
   }
 
+  function writableWishCards() {
+    return wishCards.filter(card => window.getComputedStyle(card).display !== "none");
+  }
+
+  function writtenWishCards() {
+    return writableWishCards().filter(card => !!(card.dataset.wish || "").trim());
+  }
+
+  function allWishesWritten() {
+    const total = writableWishCards().length;
+    return total > 0 && writtenWishCards().length >= total;
+  }
+
+  function updateWishProgress() {
+    const total = writableWishCards().length;
+    const done = writtenWishCards().length;
+    if (wishProgress) wishProgress.textContent = `已封存 ${done} / ${total}`;
+    if (wishHintText) {
+      wishHintText.textContent = total > 0 && done >= total
+        ? "所有信封都已写完"
+        : "拖动信封可移动 · 轻触写下愿望";
+    }
+  }
+
   function updateWishCardAccess() {
     const writable = greetingMode.classList.contains("is-wish-page");
     for (const card of wishCards) {
-      const label = card.querySelector("span").dataset.originalLabel || card.querySelector("span").textContent;
-      card.setAttribute("aria-label", writable ? `信封：${label}，点击写下愿望` : `贺卡：${label}，可以拖动`);
+      const span = card.querySelector("span");
+      const written = card.dataset.wish || "";
+      const label = written.trim() ? written : (span.dataset.originalLabel || span.textContent);
+      card.setAttribute("aria-label", writable
+        ? `信封：${label}，${written.trim() ? "已写下愿望，点击修改" : "点击写下愿望"}`
+        : `贺卡：${label}，可以拖动`);
     }
   }
 
@@ -1017,6 +1047,8 @@
       card.dataset.suppressClick = "false";
       card.dataset.dx = "0";
       card.dataset.dy = "0";
+      card.dataset.wish = "";
+      card.removeAttribute("title");
       card.style.setProperty("--dx", "0px");
       card.style.setProperty("--dy", "0px");
       card.style.removeProperty("animation");
@@ -1026,6 +1058,7 @@
     wishText.classList.remove("is-changing");
     state.wishSelectedCard = null;
     updateWishCardAccess();
+    updateWishProgress();
   }
 
   function renderWish(index, animated = true) {
@@ -1038,6 +1071,7 @@
       wishText.classList.remove("is-changing");
       greetingMode.classList.toggle("is-wish-page", state.wish === wishes.length - 1);
       updateWishCardAccess();
+      updateWishProgress();
     };
     if (animated) {
       wishText.classList.add("is-changing");
@@ -1092,12 +1126,14 @@
   function openWishComposer(card) {
     if (!greetingMode.classList.contains("is-wish-page")
       || greetingMode.classList.contains("is-merging")
-      || greetingMode.classList.contains("is-final-wish")) return;
+      || greetingMode.classList.contains("is-final-wish")
+      || allWishesWritten()) return;
     state.wishSelectedCard = card;
     state.wishComposerOpen = true;
     syncComposerViewport();
-    wishInput.value = "";
-    wishCharCount.textContent = `0 / ${wishInput.maxLength}`;
+    const existing = card.dataset.wish || "";
+    wishInput.value = existing;
+    wishCharCount.textContent = `${existing.length} / ${wishInput.maxLength}`;
     card.classList.add("is-selected");
     greetingMode.classList.add("is-writing");
     wishComposer.classList.add("is-open");
@@ -1149,11 +1185,21 @@
     const selectedCard = state.wishSelectedCard;
     closeWishComposer(false);
     if (selectedCard) {
+      selectedCard.dataset.wish = value;
+      selectedCard.title = value;
       selectedCard.querySelector("span").textContent = value;
       selectedCard.classList.add("has-written-wish");
     }
-    showToast("愿望已经封进金色信封", 1800);
-    scheduleWishTask(startWishMerge, reducedMotion ? 70 : 620);
+    updateWishCardAccess();
+    updateWishProgress();
+    if (allWishesWritten()) {
+      showToast("所有愿望都已封进信封", 1800);
+      scheduleWishTask(startWishMerge, reducedMotion ? 70 : 620);
+    } else {
+      const left = writableWishCards().length - writtenWishCards().length;
+      showToast(`愿望已封进信封 · 还剩 ${left} 个`, 1800);
+      playChime("memory");
+    }
   }
 
   function setupDraggableCards() {
@@ -1164,10 +1210,12 @@
       let startY = 0;
       let originX = 0;
       let originY = 0;
+      let minDx = -180, maxDx = 180, minDy = -140, maxDy = 140;
       let pointerId = null;
       let moved = false;
 
       card.addEventListener("pointerdown", event => {
+        if (greetingMode.classList.contains("is-merging") || greetingMode.classList.contains("is-final-wish")) return;
         pointerId = event.pointerId;
         startX = event.clientX;
         startY = event.clientY;
@@ -1175,6 +1223,14 @@
         originY = Number(card.dataset.dy || 0);
         moved = false;
         card.dataset.suppressClick = "false";
+        // Allow the envelope to be dragged anywhere inside the viewport.
+        const rect = card.getBoundingClientRect();
+        const baseLeft = rect.left - originX;
+        const baseTop = rect.top - originY;
+        minDx = Math.min(0, 6 - baseLeft);
+        maxDx = Math.max(0, window.innerWidth - rect.width - 6 - baseLeft);
+        minDy = Math.min(0, 6 - baseTop);
+        maxDy = Math.max(0, window.innerHeight - rect.height - 6 - baseTop);
         card.setPointerCapture(pointerId);
         card.style.animationPlayState = "paused";
       });
@@ -1184,8 +1240,8 @@
         const deltaY = event.clientY - startY;
         if (!moved && Math.hypot(deltaX, deltaY) < 5) return;
         moved = true;
-        const dx = clamp(originX + deltaX, -180, 180);
-        const dy = clamp(originY + deltaY, -140, 140);
+        const dx = clamp(originX + deltaX, minDx, maxDx);
+        const dy = clamp(originY + deltaY, minDy, maxDy);
         card.dataset.dx = String(dx);
         card.dataset.dy = String(dy);
         card.style.setProperty("--dx", `${dx}px`);

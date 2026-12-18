@@ -176,34 +176,72 @@ try {
   await evaluate("document.querySelector('#wishNext').click()");
   await wait(300);
   await waitFor("document.querySelector('#greetingMode').classList.contains('is-wish-page')");
+  await wait(420);
   await screenshot("06-wish-page");
-
-  await evaluate("document.querySelector('.wish-card').click()");
-  await wait(260);
-  await waitFor("document.querySelector('#wishComposer').classList.contains('is-open')");
-  const composerState = await evaluate(`(() => {
-    const form = document.querySelector('#wishForm');
-    const input = document.querySelector('#wishInput');
-    const rect = form.getBoundingClientRect();
-    return {
-      display: getComputedStyle(document.querySelector('#wishComposer')).display,
-      fontSize: parseFloat(getComputedStyle(input).fontSize),
-      left: rect.left,
-      right: rect.right,
-      centerDelta: Math.abs((rect.left + rect.right) / 2 - innerWidth / 2)
-    };
-  })()`);
-  if (composerState.display !== "flex" || composerState.fontSize < 16
-    || composerState.left < 0 || composerState.right > testWidth || composerState.centerDelta > 2) {
-    throw new Error(`Composer layout failed: ${JSON.stringify(composerState)}`);
+  const wishPageState = await evaluate(`({
+    copyOpacity: getComputedStyle(document.querySelector('.greeting-copy')).opacity,
+    progress: document.querySelector('#wishProgress').textContent,
+    envelopes: [...document.querySelectorAll('.wish-card')].filter(c => getComputedStyle(c).display !== 'none').length
+  })`);
+  if (wishPageState.copyOpacity !== "0"
+    || wishPageState.progress !== `已封存 0 / ${wishPageState.envelopes}`) {
+    throw new Error(`Wish page initial state failed: ${JSON.stringify(wishPageState)}`);
   }
-  await screenshot("07-compose-wish");
-  await evaluate(`(() => {
-    const input = document.querySelector('#wishInput');
-    input.value = '愿每一个认真许下的愿望都被温柔听见';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    document.querySelector('#wishForm').requestSubmit();
-  })()`);
+
+  const visibleCardCount = wishPageState.envelopes;
+  const wishesText = [
+    "愿每一个认真许下的愿望都被温柔听见",
+    "愿所念之人平安喜乐",
+    "愿冬日的星光都落在你肩上",
+    "愿来年的日子闪闪发光",
+    "愿所有美好如约而至",
+    "愿每一天都有小惊喜",
+    "愿平安夜的美梦都成真"
+  ];
+  let composerState = null;
+  for (let i = 0; i < visibleCardCount; i += 1) {
+    await evaluate(`(() => {
+      const cards = [...document.querySelectorAll('.wish-card')].filter(c => getComputedStyle(c).display !== 'none');
+      cards[${i}].click();
+    })()`);
+    await wait(260);
+    await waitFor("document.querySelector('#wishComposer').classList.contains('is-open')");
+    if (i === 0) {
+      composerState = await evaluate(`(() => {
+        const form = document.querySelector('#wishForm');
+        const input = document.querySelector('#wishInput');
+        const rect = form.getBoundingClientRect();
+        return {
+          display: getComputedStyle(document.querySelector('#wishComposer')).display,
+          fontSize: parseFloat(getComputedStyle(input).fontSize),
+          left: rect.left,
+          right: rect.right,
+          centerDelta: Math.abs((rect.left + rect.right) / 2 - innerWidth / 2)
+        };
+      })()`);
+      if (composerState.display !== "flex" || composerState.fontSize < 16
+        || composerState.left < 0 || composerState.right > testWidth || composerState.centerDelta > 2) {
+        throw new Error(`Composer layout failed: ${JSON.stringify(composerState)}`);
+      }
+      await screenshot("07-compose-wish");
+    }
+    await evaluate(`(() => {
+      const input = document.querySelector('#wishInput');
+      input.value = '${wishesText[i]}';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('#wishForm').requestSubmit();
+    })()`);
+    await wait(340);
+    if (i === 0 && visibleCardCount > 1) {
+      const midState = await evaluate(`({
+        finalWish: document.querySelector('#greetingMode').classList.contains('is-final-wish'),
+        progress: document.querySelector('#wishProgress').textContent
+      })`);
+      if (midState.finalWish || midState.progress !== `已封存 1 / ${visibleCardCount}`) {
+        throw new Error(`Envelopes should wait for every wish: ${JSON.stringify(midState)}`);
+      }
+    }
+  }
   await waitFor("document.querySelector('#greetingMode').classList.contains('is-final-wish')", 6000);
   await wait(450);
   await screenshot("08-final-wish");
@@ -221,7 +259,7 @@ try {
     || finalState.composerDisplay !== "none" || finalState.overflow) {
     throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
   }
-  console.log(`state: ${JSON.stringify({ tapState, expandedState, uploadState, composerState, finalState })}`);
+  console.log(`state: ${JSON.stringify({ tapState, expandedState, uploadState, wishPageState, composerState, finalState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {
