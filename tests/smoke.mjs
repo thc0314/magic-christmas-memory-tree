@@ -115,12 +115,15 @@ try {
     const tree = document.querySelector('#treeHit');
     const button = document.querySelector('#expandBtn');
     return {
+      treeTag: tree.tagName,
+      treeBackground: getComputedStyle(tree).backgroundColor,
       treeOutline: getComputedStyle(tree).outlineStyle,
       buttonOutline: getComputedStyle(button).outlineStyle,
       tapHighlight: getComputedStyle(tree).webkitTapHighlightColor
     };
   })()`);
-  if (tapState.treeOutline !== "none" || tapState.buttonOutline !== "none") {
+  if (tapState.treeTag !== "DIV" || tapState.treeBackground !== "rgba(0, 0, 0, 0)"
+    || tapState.treeOutline !== "none" || tapState.buttonOutline !== "none") {
     throw new Error(`Mobile focus outline leaked: ${JSON.stringify(tapState)}`);
   }
   await screenshot("02-tree");
