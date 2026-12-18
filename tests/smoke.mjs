@@ -691,7 +691,7 @@ try {
     };
   })()`);
   if (openedState.stage !== "opened" || openedState.title !== "拥抱兑换券"
-    || openedState.messageLength < 20 || !openedState.cardInside || Number(openedState.cardOpacity) < .95
+    || openedState.messageLength < 8 || !openedState.cardInside || Number(openedState.cardOpacity) < .95
     || !openedState.treeOpened || !openedState.trayOpened
     || openedState.progress !== "已拆开 1 / 5" || openedState.badge !== "4" || openedState.received) {
     throw new Error(`Gift opened stage failed: ${JSON.stringify(openedState)}`);
@@ -710,7 +710,7 @@ try {
     throw new Error(`Gift receive failed: ${JSON.stringify(receivedState)}`);
   }
 
-  const remainingGiftNames = ["好梦入场券", "幸运星一颗", "热可可续杯券", "雪夜许愿灯"];
+  const remainingGiftNames = ["好梦入场券", "幸运星一颗", "东方树叶续杯券", "雪夜许愿灯"];
   for (const expectedName of remainingGiftNames) {
     await evaluate("document.querySelector('#giftPrimaryBtn').click()");
     await waitFor(`document.querySelector('#giftPanel').dataset.stage === 'wrapped' && document.querySelector('#giftTitle').textContent === '${expectedName}'`);

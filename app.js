@@ -191,10 +191,10 @@
       received: false
     },
     {
-      title: "Warm Cocoa",
-      name: "热可可续杯券",
+      title: "Oriental Leaf Tea",
+      name: "东方树叶续杯券",
       glyph: "♨",
-      message: "冬天很长，但你的热可可永远有人替你续杯：棉花糖管够，第一口永远最烫、最甜。",
+      message: "永远有人为你的东方树叶茉莉花茶续杯",
       note: "No. 04 / 05 · 整个冬天",
       colors: ["#f1a3a0", "#bb4f59"],
       unwrapped: false,
