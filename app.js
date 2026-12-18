@@ -20,8 +20,10 @@
   const magicStage = $("#magicStage");
   const starCanvas = $("#starCanvas");
   const treeCanvas = $("#treeCanvas");
+  const snowCanvas = $("#snowCanvas");
   const starCtx = starCanvas.getContext("2d");
   const treeCtx = treeCanvas.getContext("2d");
+  const snowCtx = snowCanvas.getContext("2d");
   const objectsLayer = $("#objectsLayer");
   const treeHit = $("#treeHit");
   const modeName = $("#modeName");
@@ -171,6 +173,108 @@
       fragment.appendChild(star);
     }
     layer.appendChild(fragment);
+  }
+
+  // ————— 飘落的雪花 —————
+  const snowSprites = (() => {
+    const paint = draw => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 64;
+      const context = canvas.getContext("2d");
+      draw(context);
+      return canvas;
+    };
+    const dot = paint(context => {
+      const glow = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+      glow.addColorStop(0, "rgba(255, 255, 255, 1)");
+      glow.addColorStop(.34, "rgba(244, 250, 255, .88)");
+      glow.addColorStop(.68, "rgba(214, 236, 255, .26)");
+      glow.addColorStop(1, "rgba(214, 236, 255, 0)");
+      context.fillStyle = glow;
+      context.fillRect(0, 0, 64, 64);
+    });
+    const crystal = paint(context => {
+      context.translate(32, 32);
+      context.strokeStyle = "rgba(255, 255, 255, .94)";
+      context.lineCap = "round";
+      for (let i = 0; i < 6; i += 1) {
+        context.save();
+        context.rotate(i * Math.PI / 3);
+        context.lineWidth = 3.2;
+        context.beginPath();
+        context.moveTo(0, 0);
+        context.lineTo(0, -21);
+        context.stroke();
+        context.lineWidth = 2.3;
+        for (const side of [-1, 1]) {
+          context.beginPath();
+          context.moveTo(0, -12);
+          context.lineTo(side * 6, -17);
+          context.stroke();
+          context.beginPath();
+          context.moveTo(0, -17);
+          context.lineTo(side * 5, -22);
+          context.stroke();
+        }
+        context.restore();
+      }
+      const halo = context.createRadialGradient(0, 0, 0, 0, 0, 26);
+      halo.addColorStop(0, "rgba(235, 246, 255, .6)");
+      halo.addColorStop(1, "rgba(220, 240, 255, 0)");
+      context.fillStyle = halo;
+      context.beginPath();
+      context.arc(0, 0, 26, 0, TAU);
+      context.fill();
+    });
+    return { dot, crystal };
+  })();
+
+  const snowFlakes = Array.from({ length: 110 }, () => ({
+    x: random(),
+    y: random(),
+    size: 2.1 + Math.pow(random(), 1.7) * 8.8,
+    speed: 16 + random() * 46,
+    sway: 6 + random() * 20,
+    swaySpeed: .35 + random() * .9,
+    drift: -10 + random() * 16,
+    alpha: .32 + random() * .58,
+    phase: random() * TAU,
+    rot: random() * TAU,
+    rotSpeed: (random() - .5) * .9,
+    crystal: random() < .2,
+    twinkle: .8 + random() * 1.8
+  }));
+
+  function drawSnowfall(time) {
+    if (!snowCtx) return;
+    const width = view.width;
+    const height = view.height;
+    snowCtx.clearRect(0, 0, width, height);
+    const count = width < 700 ? 46 : 96;
+    const span = height + 30;
+    for (let i = 0; i < count; i += 1) {
+      const flake = snowFlakes[i];
+      const fall = reducedMotion ? 0 : time * flake.speed;
+      const y = ((flake.y * span + fall) % span) - 15;
+      const sway = reducedMotion ? 0 : Math.sin(time * flake.swaySpeed + flake.phase) * flake.sway;
+      const drift = reducedMotion ? 0 : time * flake.drift + Math.sin(time * .3 + flake.phase) * 8;
+      let x = (flake.x * (width + 40) + sway + drift) % (width + 40);
+      if (x < 0) x += width + 40;
+      x -= 20;
+      const size = flake.size * 2.4;
+      const twinkle = .75 + .25 * Math.sin(time * flake.twinkle + flake.phase);
+      snowCtx.globalAlpha = flake.alpha * twinkle;
+      if (flake.crystal) {
+        snowCtx.save();
+        snowCtx.translate(x, y);
+        snowCtx.rotate(reducedMotion ? flake.rot : time * flake.rotSpeed + flake.rot);
+        snowCtx.drawImage(snowSprites.crystal, -size * .5, -size * .5, size, size);
+        snowCtx.restore();
+      } else {
+        snowCtx.drawImage(snowSprites.dot, x - size * .5, y - size * .5, size, size);
+      }
+    }
+    snowCtx.globalAlpha = 1;
   }
 
   const skyParticles = Array.from({ length: 145 }, () => ({
@@ -1454,6 +1558,7 @@
     window.addEventListener("resize", () => {
       fitCanvas(starCanvas, starCtx);
       fitCanvas(treeCanvas, treeCtx);
+      fitCanvas(snowCanvas, snowCtx);
       syncComposerViewport();
     });
     if (window.visualViewport) {
@@ -1514,6 +1619,7 @@
     drawSky(time);
     drawMagicTree(time);
     if (state.phase === "magic") positionWorldObjects(time);
+    drawSnowfall(time);
     updateModeUI();
     requestAnimationFrame(animate);
   }
@@ -1521,6 +1627,7 @@
   function init() {
     fitCanvas(starCanvas, starCtx);
     fitCanvas(treeCanvas, treeCtx);
+    fitCanvas(snowCanvas, snowCtx);
     buildDistantSnow();
     buildWorldObjects();
     setupDraggableCards();
