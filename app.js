@@ -1917,10 +1917,10 @@
     }));
   }
 
-  // 开头场景里的绿色小家伙：圣诞帽、粉色腮红、半眯的眼睛看向窗外，一只手叉腰、一只手竖起手指。
+  // 开头场景里的绿色小家伙：圣诞帽、粉色腮红、半眯的眼睛看向窗外，短手短腿、嘴唇厚厚的、一只手叉腰一只手竖起手指。
   function drawPreludeCharacter(c, cx, footY, size, t) {
-    const s = size / 248;
-    const bob = Math.sin(t * 2.2) * 2.4;
+    const s = size / 256;
+    const bob = Math.sin(t * 2.2) * 2.2;
     const blinkCycle = t % 2.9;
     const blinking = blinkCycle > 2.6 && blinkCycle < 2.8;
     const line = "#0d1512";
@@ -1928,83 +1928,84 @@
     c.translate(cx, footY + bob);
     c.scale(s, s);
 
-    // 双腿与小脚（黑色描边 + 薄荷绿填充）
+    // 短短的小腿和脚（细描边 + 薄荷绿填充）
     const legPath = out => {
       c.beginPath();
-      c.moveTo(0, -64);
-      c.lineTo(0, -16);
-      c.quadraticCurveTo(0, -6, out * 20, -6);
+      c.moveTo(0, -70);
+      c.lineTo(0, -17);
+      c.quadraticCurveTo(0, -8, out * 16, -8);
     };
-    [-22, 22].forEach((lx, i) => {
+    [-27, 27].forEach((lx, i) => {
       const out = i === 0 ? -1 : 1;
       c.save();
       c.translate(lx, 0);
       c.lineCap = "round";
       c.lineJoin = "round";
       c.strokeStyle = line;
-      c.lineWidth = 19;
+      c.lineWidth = 15;
       legPath(out);
       c.stroke();
       c.strokeStyle = "#57dfa2";
-      c.lineWidth = 9;
+      c.lineWidth = 8.5;
       legPath(out);
       c.stroke();
       c.restore();
     });
 
-    // 身体：蓬松的云朵状绿色团子
+    // 身体：更大的蓬松云朵状绿色团子
     c.save();
     c.lineJoin = "round";
     const lobes = 12;
-    const rx = 74;
-    const ry = 64;
-    const cy = -124;
+    const rx = 90;
+    const ry = 86;
+    const cy = -128;
     const pt = (angle, k) => [Math.cos(angle) * rx * k, cy + Math.sin(angle) * ry * k];
-    let start = pt(-Math.PI / 2, .9);
+    const start = pt(-Math.PI / 2, .9);
     c.beginPath();
     c.moveTo(start[0], start[1]);
     for (let i = 0; i < lobes; i += 1) {
       const a0 = -Math.PI / 2 + i * TAU / lobes;
-      const peak = pt(a0 + TAU / lobes / 2, 1.07);
+      const peak = pt(a0 + TAU / lobes / 2, 1.06);
       const valley = pt(a0 + TAU / lobes, .9);
       c.quadraticCurveTo(peak[0], peak[1], valley[0], valley[1]);
     }
     c.closePath();
     const bodyGrad = c.createLinearGradient(0, cy - ry, 0, cy + ry);
-    bodyGrad.addColorStop(0, "#72ecb6");
-    bodyGrad.addColorStop(1, "#45d193");
+    bodyGrad.addColorStop(0, "#74eeb8");
+    bodyGrad.addColorStop(.55, "#5ee2a8");
+    bodyGrad.addColorStop(1, "#44cf92");
     c.fillStyle = bodyGrad;
     c.fill();
     c.strokeStyle = line;
-    c.lineWidth = 7;
+    c.lineWidth = 4.6;
     c.stroke();
     c.restore();
 
-    // 左臂叉腰
+    // 短短的左臂叉腰
     c.save();
     c.lineCap = "round";
     c.lineJoin = "round";
     const leftArm = () => {
       c.beginPath();
-      c.moveTo(-56, -124);
-      c.quadraticCurveTo(-86, -112, -74, -92);
-      c.quadraticCurveTo(-66, -80, -46, -86);
+      c.moveTo(-66, -120);
+      c.quadraticCurveTo(-92, -112, -82, -96);
+      c.quadraticCurveTo(-74, -86, -58, -92);
     };
     c.strokeStyle = line;
-    c.lineWidth = 15;
+    c.lineWidth = 12;
     leftArm();
     c.stroke();
     c.strokeStyle = "#57dfa2";
-    c.lineWidth = 6;
+    c.lineWidth = 5.6;
     leftArm();
     c.stroke();
     c.fillStyle = line;
     c.beginPath();
-    c.arc(-44, -86, 12, 0, TAU);
+    c.arc(-55, -92, 10.5, 0, TAU);
     c.fill();
     c.fillStyle = "#57dfa2";
     c.beginPath();
-    c.arc(-44, -86, 5.5, 0, TAU);
+    c.arc(-55, -92, 6.4, 0, TAU);
     c.fill();
     c.restore();
 
@@ -2015,19 +2016,19 @@
       c.rotate(tilt);
       if (blinking) {
         c.strokeStyle = line;
-        c.lineWidth = 6;
+        c.lineWidth = 4.2;
         c.lineCap = "round";
         c.beginPath();
-        c.moveTo(-15, 0);
-        c.quadraticCurveTo(0, 4, 15, -1);
+        c.moveTo(-16, 0);
+        c.quadraticCurveTo(0, 4, 16, -1);
         c.stroke();
       } else {
         const eyePath = () => {
           c.beginPath();
-          c.moveTo(-16, -5);
-          c.lineTo(16, -5);
-          c.quadraticCurveTo(14, 8, 0, 9);
-          c.quadraticCurveTo(-13, 8, -16, -5);
+          c.moveTo(-18, -5.5);
+          c.lineTo(18, -5.5);
+          c.quadraticCurveTo(15, 8.5, 0, 9.5);
+          c.quadraticCurveTo(-14, 8.5, -18, -5.5);
           c.closePath();
         };
         c.fillStyle = "#f4f8f2";
@@ -2038,82 +2039,86 @@
         c.clip();
         c.fillStyle = line;
         c.beginPath();
-        c.arc(7, 1.5, 5.6, 0, TAU);
+        c.arc(8, 1.5, 6, 0, TAU);
         c.fill();
         c.restore();
         c.strokeStyle = line;
-        c.lineWidth = 5;
+        c.lineWidth = 3.6;
         c.lineJoin = "round";
         eyePath();
         c.stroke();
-        c.lineWidth = 6.5;
+        c.lineWidth = 4.8;
         c.lineCap = "round";
         c.beginPath();
-        c.moveTo(-19, -6);
-        c.lineTo(19, -7);
+        c.moveTo(-21, -6.5);
+        c.lineTo(21, -7.5);
         c.stroke();
       }
       c.restore();
     };
-    eye(-27, -146, -.06);
-    eye(24, -148, .05);
+    eye(-31, -146, -.06);
+    eye(25, -148, .05);
 
     // 眉毛（一高一低的小得意）
     c.strokeStyle = line;
-    c.lineWidth = 5;
+    c.lineWidth = 3.6;
     c.lineCap = "round";
     c.beginPath();
-    c.moveTo(-42, -166);
-    c.quadraticCurveTo(-28, -172, -14, -167);
+    c.moveTo(-48, -168);
+    c.quadraticCurveTo(-32, -174, -16, -169);
     c.stroke();
     c.beginPath();
-    c.moveTo(12, -171);
-    c.quadraticCurveTo(26, -175, 40, -168);
+    c.moveTo(12, -173);
+    c.quadraticCurveTo(28, -177, 44, -170);
     c.stroke();
 
     // 鼻子
+    c.lineWidth = 3.6;
     c.beginPath();
-    c.moveTo(0, -148);
-    c.quadraticCurveTo(3, -132, -2, -128);
-    c.quadraticCurveTo(-6, -124, 0, -122);
-    c.quadraticCurveTo(8, -120, 12, -128);
+    c.moveTo(0, -150);
+    c.quadraticCurveTo(3, -133, -2, -128);
+    c.quadraticCurveTo(-6, -123, 0, -121);
+    c.quadraticCurveTo(8, -119, 12, -128);
     c.stroke();
 
     // 粉色腮红
-    [[-46, -118], [46, -118]].forEach(([x, y]) => {
+    [[-58, -118], [54, -118]].forEach(([x, y]) => {
       c.fillStyle = "#ff64ad";
       c.strokeStyle = line;
-      c.lineWidth = 5;
+      c.lineWidth = 3.6;
       c.beginPath();
-      c.arc(x, y, 17, 0, TAU);
+      c.arc(x, y, 18.5, 0, TAU);
       c.fill();
       c.stroke();
     });
 
-    // 粉色嘴唇
+    // 厚厚的粉色嘴唇
     c.save();
     c.lineJoin = "round";
     c.fillStyle = "#ff70b8";
     c.strokeStyle = line;
-    c.lineWidth = 5;
+    c.lineWidth = 3.8;
     c.beginPath();
-    c.moveTo(-24, -96);
-    c.quadraticCurveTo(-12, -108, 0, -100);
-    c.quadraticCurveTo(12, -108, 24, -96);
-    c.quadraticCurveTo(0, -86, -24, -96);
+    c.moveTo(-27, -92);
+    c.quadraticCurveTo(-23, -107, -9, -104);
+    c.quadraticCurveTo(0, -101, 9, -104);
+    c.quadraticCurveTo(23, -107, 27, -92);
+    c.quadraticCurveTo(14, -84, 0, -85);
+    c.quadraticCurveTo(-14, -84, -27, -92);
     c.closePath();
     c.fill();
     c.stroke();
     c.beginPath();
-    c.moveTo(-22, -94);
-    c.quadraticCurveTo(0, -76, 22, -94);
-    c.quadraticCurveTo(0, -88, -22, -94);
+    c.moveTo(-26, -92);
+    c.quadraticCurveTo(0, -65, 26, -92);
+    c.quadraticCurveTo(13, -86, 0, -86);
+    c.quadraticCurveTo(-13, -86, -26, -92);
     c.closePath();
     c.fill();
     c.stroke();
     c.beginPath();
-    c.moveTo(-21, -94);
-    c.lineTo(21, -94);
+    c.moveTo(-25, -91);
+    c.quadraticCurveTo(0, -95, 25, -91);
     c.stroke();
     c.restore();
 
@@ -2122,21 +2127,21 @@
     c.lineJoin = "round";
     c.fillStyle = "#e0261f";
     c.beginPath();
-    c.moveTo(-56, -178);
-    c.bezierCurveTo(-52, -218, -6, -250, 44, -238);
-    c.bezierCurveTo(70, -232, 86, -214, 88, -196);
-    c.bezierCurveTo(88, -176, 78, -160, 66, -152);
-    c.bezierCurveTo(56, -168, 28, -182, -56, -178);
+    c.moveTo(-64, -188);
+    c.bezierCurveTo(-60, -228, -8, -254, 46, -242);
+    c.bezierCurveTo(74, -236, 90, -216, 92, -198);
+    c.bezierCurveTo(92, -178, 82, -162, 70, -154);
+    c.bezierCurveTo(58, -170, 30, -186, -64, -188);
     c.closePath();
     c.fill();
     c.fillStyle = "rgba(120,16,12,.28)";
     c.beginPath();
-    c.moveTo(60, -230);
-    c.bezierCurveTo(84, -218, 92, -196, 88, -180);
-    c.bezierCurveTo(82, -190, 74, -212, 60, -230);
+    c.moveTo(62, -234);
+    c.bezierCurveTo(88, -222, 96, -198, 92, -182);
+    c.bezierCurveTo(86, -192, 78, -216, 62, -234);
     c.closePath();
     c.fill();
-    const brim = [[-54, -172, 19], [-34, -181, 20], [-10, -186, 21], [14, -186, 20], [34, -181, 18]];
+    const brim = [[-62, -182, 21], [-40, -192, 22], [-12, -197, 22], [14, -196, 21], [38, -188, 19]];
     c.fillStyle = "#f8f5ef";
     brim.forEach(([x, y, r]) => {
       c.beginPath();
@@ -2151,32 +2156,32 @@
     });
     c.fillStyle = "#f8f5ef";
     c.beginPath();
-    c.arc(70, -150, 21, 0, TAU);
+    c.arc(76, -155, 23, 0, TAU);
     c.fill();
     c.fillStyle = "rgba(170,170,166,.32)";
     c.beginPath();
-    c.arc(74, -143, 12, 0, TAU);
+    c.arc(80, -147, 13, 0, TAU);
     c.fill();
     c.restore();
 
-    // 右臂抬起、竖起手指（画在帽子之后，露在身体右侧）
+    // 短短的右臂抬起、竖起手指（画在帽子之后，露在身体右侧）
     c.save();
     c.lineCap = "round";
     c.lineJoin = "round";
     const rightArm = () => {
       c.beginPath();
-      c.moveTo(56, -110);
-      c.quadraticCurveTo(92, -106, 94, -120);
-      c.lineTo(92, -140);
-      c.moveTo(92, -140);
-      c.lineTo(90, -160);
+      c.moveTo(62, -108);
+      c.quadraticCurveTo(96, -104, 95, -118);
+      c.lineTo(93, -134);
+      c.moveTo(93, -134);
+      c.lineTo(92, -150);
     };
     c.strokeStyle = line;
-    c.lineWidth = 15;
+    c.lineWidth = 12;
     rightArm();
     c.stroke();
     c.strokeStyle = "#57dfa2";
-    c.lineWidth = 6;
+    c.lineWidth = 5.6;
     rightArm();
     c.stroke();
     c.restore();
@@ -2184,7 +2189,7 @@
     c.restore();
   }
 
-  // 开头场景：暖灯小屋，小家伙站在窗边看窗外的夜空；镜头随后推向窗外的天空。
+  // 开头场景：更精致的小屋——墙纸、护墙板、花环、暖灯串、带雪窗台、褶皱窗帘、地板灯光、立体礼物盒。
   function drawPreludeRoom(c, t, W, H) {
     const camP = smoothstep(1.85, 3.42, t);
     const alpha = 1 - smoothstep(2.9, 3.42, t);
@@ -2211,84 +2216,255 @@
     c.rect(wx0, wy0, wx1 - wx0, wy1 - wy0);
     c.clip("evenodd");
     const wallGrad = c.createLinearGradient(0, 0, 0, H);
-    wallGrad.addColorStop(0, "#17473e");
-    wallGrad.addColorStop(.62, "#0f342e");
-    wallGrad.addColorStop(1, "#0a2723");
+    wallGrad.addColorStop(0, "#1a4c42");
+    wallGrad.addColorStop(.55, "#113630");
+    wallGrad.addColorStop(1, "#0a2622");
     c.fillStyle = wallGrad;
     c.fillRect(0, 0, W, H);
-    c.fillStyle = "rgba(255,236,190,.04)";
+    // 墙纸竖条 + 菱形暗纹
+    c.fillStyle = "rgba(255,236,190,.045)";
     for (let x = 8; x < W; x += 36) c.fillRect(x, 0, 13, H);
-    // 护墙板与腰线
-    c.fillStyle = "#0b2925";
-    c.fillRect(0, H * .69, W, floorY - H * .69);
-    c.fillStyle = "rgba(255,226,170,.1)";
-    c.fillRect(0, H * .69, W, 2.5);
-    c.fillStyle = "rgba(255,226,170,.05)";
-    for (let x = 18; x < W; x += 62) c.fillRect(x, H * .7, 2, floorY - H * .7);
-    c.fillStyle = "#071c19";
-    c.fillRect(0, floorY - 10, W, 10);
+    c.fillStyle = "rgba(255,236,190,.05)";
+    for (let x = 26; x < W; x += 72) {
+      for (let y = 34; y < H * .68; y += 72) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(Math.PI / 4);
+        c.fillRect(-4, -4, 8, 8);
+        c.restore();
+      }
+    }
+    // 顶部阴影、墙上柔和暖光
+    const wallGlow = c.createRadialGradient(W * .22, H * .16, 0, W * .22, H * .16, W * .45);
+    wallGlow.addColorStop(0, "rgba(255,206,120,.16)");
+    wallGlow.addColorStop(1, "rgba(255,206,120,0)");
+    c.fillStyle = wallGlow;
+    c.fillRect(0, 0, W, H);
+    // 护墙板、腰线与踢脚线
+    const wainTop = H * .69;
+    const wainGrad = c.createLinearGradient(0, wainTop, 0, floorY);
+    wainGrad.addColorStop(0, "#0d2f2a");
+    wainGrad.addColorStop(1, "#08211e");
+    c.fillStyle = wainGrad;
+    c.fillRect(0, wainTop, W, floorY - wainTop);
+    c.fillStyle = "rgba(255,226,170,.14)";
+    c.fillRect(0, wainTop, W, 2.5);
+    c.fillStyle = "rgba(255,226,170,.06)";
+    for (let x = 14; x < W; x += 62) {
+      c.fillRect(x, wainTop + 10, 2, floorY - wainTop - 24);
+      c.fillRect(x + 44, wainTop + 10, 2, floorY - wainTop - 24);
+    }
+    c.fillStyle = "rgba(255,226,170,.08)";
+    c.fillRect(0, wainTop + 10, W, 1.5);
+    c.fillStyle = "#061a17";
+    c.fillRect(0, floorY - 11, W, 11);
+    c.fillStyle = "rgba(255,226,170,.12)";
+    c.fillRect(0, floorY - 12, W, 1.5);
     c.restore();
 
     // —— 地板 ——
-    c.fillStyle = "#3a2417";
+    c.fillStyle = "#3f2819";
     c.fillRect(0, floorY, W, H - floorY);
     const floorGrad = c.createLinearGradient(0, floorY, 0, H);
-    floorGrad.addColorStop(0, "#3f2819");
-    floorGrad.addColorStop(1, "#1c100a");
+    floorGrad.addColorStop(0, "#472d1c");
+    floorGrad.addColorStop(1, "#1b0f09");
     c.fillStyle = floorGrad;
     c.fillRect(0, floorY, W, H - floorY);
-    c.strokeStyle = "rgba(0,0,0,.32)";
+    c.strokeStyle = "rgba(0,0,0,.34)";
     c.lineWidth = 2;
-    [.82, .885, .945].forEach(f => {
-      c.beginPath();
-      c.moveTo(0, H * f);
-      c.lineTo(W, H * f);
-      c.stroke();
-    });
-    c.strokeStyle = "rgba(255,220,170,.05)";
     [.825, .89, .95].forEach(f => {
       c.beginPath();
       c.moveTo(0, H * f);
       c.lineTo(W, H * f);
       c.stroke();
     });
-    // 地毯
-    c.fillStyle = "rgba(146,48,44,.5)";
+    c.strokeStyle = "rgba(255,220,170,.06)";
+    [.83, .895, .955].forEach(f => {
+      c.beginPath();
+      c.moveTo(0, H * f);
+      c.lineTo(W, H * f);
+      c.stroke();
+    });
+    // 木地板拼缝
+    c.strokeStyle = "rgba(0,0,0,.28)";
+    c.lineWidth = 1.6;
+    const rowH = H * .055;
+    for (let row = 0; row < 5; row += 1) {
+      const y0 = floorY + row * rowH * .92 + 6;
+      for (let x = (row % 2) * W * .12 - W * .06; x < W; x += W * .24) {
+        c.beginPath();
+        c.moveTo(x + row * 14, y0);
+        c.lineTo(x + row * 14 - 8, y0 + rowH * .92);
+        c.stroke();
+      }
+    }
+    // 窗光落在地板上的光斑
+    const pool = c.createRadialGradient(W * .68, H * .92, 0, W * .68, H * .92, W * .42);
+    pool.addColorStop(0, "rgba(150,200,230,.13)");
+    pool.addColorStop(1, "rgba(150,200,230,0)");
+    c.fillStyle = pool;
+    c.fillRect(0, floorY, W, H - floorY);
+    // 有花纹的圆地毯
+    c.save();
     c.beginPath();
-    c.ellipse(W * .3, H * .9, W * .34, H * .055, 0, 0, TAU);
+    c.ellipse(W * .3, H * .895, W * .35, H * .058, 0, 0, TAU);
+    c.fillStyle = "#8f332f";
     c.fill();
-    c.strokeStyle = "rgba(244,206,130,.3)";
+    c.strokeStyle = "rgba(244,206,130,.5)";
     c.lineWidth = 3;
     c.beginPath();
-    c.ellipse(W * .3, H * .9, W * .29, H * .045, 0, 0, TAU);
+    c.ellipse(W * .3, H * .895, W * .3, H * .048, 0, 0, TAU);
     c.stroke();
+    c.strokeStyle = "rgba(244,206,130,.24)";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.ellipse(W * .3, H * .895, W * .245, H * .038, 0, 0, TAU);
+    c.stroke();
+    c.fillStyle = "rgba(244,206,130,.28)";
+    for (let i = 0; i < 12; i += 1) {
+      const a = i / 12 * TAU;
+      c.save();
+      c.translate(W * .3 + Math.cos(a) * W * .325, H * .895 + Math.sin(a) * H * .053);
+      c.rotate(Math.PI / 4);
+      c.fillRect(-2.4, -2.4, 4.8, 4.8);
+      c.restore();
+    }
+    c.restore();
 
-    // —— 墙上小相框与搁板 ——
+    // —— 墙上小相框与搁板（搁板上放着迷你圣诞树和小雪球）——
     const pfX = W * .055;
-    const pfY = H * .3;
+    const pfY = H * .29;
     const pfW = Math.min(W * .15, 130);
     const pfH = pfW * 1.15;
+    c.fillStyle = "#8a6a3c";
+    c.fillRect(pfX - 4, pfY - 4, pfW + 8, pfH + 8);
     c.fillStyle = "#caa46c";
     c.fillRect(pfX, pfY, pfW, pfH);
     c.fillStyle = "#0d2f3a";
     c.fillRect(pfX + pfW * .08, pfY + pfH * .08, pfW * .84, pfH * .84);
     c.fillStyle = "#1c5a4c";
     c.beginPath();
-    c.moveTo(pfX + pfW * .5, pfY + pfH * .24);
+    c.moveTo(pfX + pfW * .5, pfY + pfH * .26);
     c.lineTo(pfX + pfW * .74, pfY + pfH * .72);
     c.lineTo(pfX + pfW * .26, pfY + pfH * .72);
     c.closePath();
     c.fill();
+    c.fillStyle = "rgba(255,255,255,.7)";
+    [[.4, .52], [.56, .6], [.46, .66], [.62, .5]].forEach(([u, v]) => {
+      c.beginPath();
+      c.arc(pfX + pfW * u, pfY + pfH * v, 1.8, 0, TAU);
+      c.fill();
+    });
     c.fillStyle = "#f4d48c";
     c.beginPath();
-    c.arc(pfX + pfW * .5, pfY + pfH * .22, 3.4, 0, TAU);
+    c.arc(pfX + pfW * .5, pfY + pfH * .24, 3.6, 0, TAU);
     c.fill();
-    c.fillStyle = "#6b4d2f";
-    c.fillRect(pfX - 10, pfY + pfH + 6, pfW + 20, 6);
+    // 搁板
+    const shelfY = pfY + pfH + 12;
+    c.fillStyle = "#2a1a10";
+    c.fillRect(pfX - 12, shelfY + 5, pfW + 24, 4);
+    c.fillStyle = "#7a5732";
+    c.fillRect(pfX - 12, shelfY, pfW + 24, 5);
+    // 搁板上的迷你圣诞树
+    c.fillStyle = "#2c8a63";
+    c.beginPath();
+    c.moveTo(pfX + pfW * .28, shelfY - 30);
+    c.lineTo(pfX + pfW * .46, shelfY);
+    c.lineTo(pfX + pfW * .1, shelfY);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#f4d48c";
+    c.beginPath();
+    c.arc(pfX + pfW * .28, shelfY - 32, 3, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(244,206,130,.8)";
+    [[.24, -22], [.32, -14], [.2, -10], [.38, -8]].forEach(([u, dy]) => {
+      c.beginPath();
+      c.arc(pfX + pfW * u, shelfY + dy, 1.8, 0, TAU);
+      c.fill();
+    });
+    // 搁板上的小雪球
+    c.fillStyle = "rgba(180,220,240,.25)";
+    c.beginPath();
+    c.arc(pfX + pfW * .76, shelfY - 13, 14, 0, TAU);
+    c.fill();
+    c.fillStyle = "#dff0f8";
+    c.beginPath();
+    c.arc(pfX + pfW * .76, shelfY - 10, 5, 0, TAU);
+    c.fill();
+    c.fillStyle = "#8a6a3c";
+    c.fillRect(pfX + pfW * .76 - 11, shelfY - 3, 22, 3.5);
+
+    // —— 墙上的圣诞花环 ——
+    const wreathX = wx0 * .5;
+    const wreathY = H * .43;
+    const wreathR = clamp(W * .085, 24, 60);
+    c.save();
+    c.translate(wreathX, wreathY);
+    c.strokeStyle = "#1e6a4d";
+    c.lineWidth = wreathR * .52;
+    c.beginPath();
+    c.arc(0, 0, wreathR, 0, TAU);
+    c.stroke();
+    c.strokeStyle = "#2f8c66";
+    c.lineWidth = wreathR * .28;
+    c.beginPath();
+    c.arc(0, 0, wreathR, 0, TAU);
+    c.stroke();
+    // 叶子小枝
+    const leaves = 14;
+    for (let i = 0; i < leaves; i += 1) {
+      const a = i / leaves * TAU + .2;
+      c.save();
+      c.translate(Math.cos(a) * wreathR, Math.sin(a) * wreathR);
+      c.rotate(a + Math.PI / 2);
+      c.fillStyle = i % 3 === 0 ? "#3fa375" : "#57b98a";
+      c.beginPath();
+      c.ellipse(0, 0, wreathR * .2, wreathR * .11, .6, 0, TAU);
+      c.fill();
+      c.restore();
+    }
+    // 红果
+    [[-.5, -.75], [.55, -.65], [.8, .25], [-.7, .5], [.1, .9]].forEach(([ux, uy], i) => {
+      c.fillStyle = i % 2 ? "#e0473f" : "#f0635a";
+      c.beginPath();
+      c.arc(ux * wreathR, uy * wreathR, Math.max(2.2, wreathR * .1), 0, TAU);
+      c.fill();
+      c.fillStyle = "rgba(255,220,200,.7)";
+      c.beginPath();
+      c.arc(ux * wreathR - 1, uy * wreathR - 1, Math.max(.7, wreathR * .03), 0, TAU);
+      c.fill();
+    });
+    // 蝴蝶结
+    const bowR = wreathR * .3;
+    c.fillStyle = "#c53a34";
+    c.beginPath();
+    c.ellipse(-bowR * .85, wreathR * .9, bowR, bowR * .62, -.5, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.ellipse(bowR * .85, wreathR * .9, bowR, bowR * .62, .5, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.moveTo(-bowR * .4, wreathR * 1.0);
+    c.lineTo(-bowR * .9, wreathR * 1.8);
+    c.lineTo(-bowR * .1, wreathR * 1.45);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(bowR * .4, wreathR * 1.0);
+    c.lineTo(bowR * .9, wreathR * 1.8);
+    c.lineTo(bowR * .1, wreathR * 1.45);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#e26a5e";
+    c.beginPath();
+    c.arc(0, wreathR * .92, bowR * .42, 0, TAU);
+    c.fill();
+    c.restore();
 
     // —— 一串暖色小灯 ——
     const lightA = [-10, H * .11];
-    const lightC = [W * .19, H * .21];
+    const lightC = [W * .19, H * .2];
     const lightB = [W * .415, H * .07];
     const qPoint = u => [
       (1 - u) * (1 - u) * lightA[0] + 2 * (1 - u) * u * lightC[0] + u * u * lightB[0],
@@ -2311,17 +2487,26 @@
       c.beginPath();
       c.arc(bx, by + 8, 22, 0, TAU);
       c.fill();
+      c.fillStyle = "#3a2a18";
+      c.fillRect(bx - 3.4, by + 1, 6.8, 4);
       c.fillStyle = bulbColors[i];
       c.beginPath();
-      c.ellipse(bx, by + 9, 4.4, 5.8, 0, 0, TAU);
+      c.ellipse(bx, by + 9.5, 4.6, 6, 0, 0, TAU);
+      c.fill();
+      c.fillStyle = "rgba(255,255,255,.6)";
+      c.beginPath();
+      c.ellipse(bx - 1.4, by + 7.6, 1.4, 2, -.3, 0, TAU);
       c.fill();
     }
 
-    // —— 窗框 ——
+    // —— 窗框与窗棂 ——
     const frameColor = "#b08e5c";
-    const frameHi = "#dcc190";
+    const frameHi = "#e0c696";
     const fW = Math.max(12, W * .022);
-    c.fillStyle = frameColor;
+    const frameGrad = c.createLinearGradient(wx0, wy0, wx0, wy1);
+    frameGrad.addColorStop(0, "#c2a06c");
+    frameGrad.addColorStop(1, "#96764a");
+    c.fillStyle = frameGrad;
     c.fillRect(wx0 - fW, wy0 - fW, (wx1 - wx0) + fW * 2, fW);
     c.fillRect(wx0 - fW, wy0, fW, wy1 - wy0);
     c.fillRect(wx1, wy0, fW, wy1 - wy0);
@@ -2330,39 +2515,100 @@
     c.fillRect(wx0 - fW, wy0 - fW, (wx1 - wx0) + fW * 2, 2.5);
     c.fillStyle = "rgba(0,0,0,.25)";
     c.fillRect(wx0, wy1 - 2.5, wx1 - wx0, 2.5);
+    // 玻璃反光
+    c.save();
+    c.beginPath();
+    c.rect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+    c.clip();
+    c.fillStyle = "rgba(255,255,255,.045)";
+    c.beginPath();
+    c.moveTo(wx0 + (wx1 - wx0) * .07, wy0);
+    c.lineTo(wx0 + (wx1 - wx0) * .2, wy0);
+    c.lineTo(wx0 + (wx1 - wx0) * .05, wy1);
+    c.lineTo(wx0 - (wx1 - wx0) * .08, wy1);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(wx0 + (wx1 - wx0) * .25, wy0);
+    c.lineTo(wx0 + (wx1 - wx0) * .285, wy0);
+    c.lineTo(wx0 + (wx1 - wx0) * .135, wy1);
+    c.lineTo(wx0 + (wx1 - wx0) * .1, wy1);
+    c.closePath();
+    c.fill();
+    // 窗角薄霜
+    c.fillStyle = "rgba(214,236,248,.14)";
+    [[wx0, wy1, 1, -1], [wx1, wy1, -1, -1]].forEach(([cx0, cy0, sx, sy]) => {
+      c.beginPath();
+      c.moveTo(cx0, cy0);
+      c.quadraticCurveTo(cx0 + sx * (wx1 - wx0) * .16, cy0 + sy * (wy1 - wy0) * .04, cx0 + sx * (wx1 - wx0) * .07, cy0 + sy * (wy1 - wy0) * .12);
+      c.closePath();
+      c.fill();
+    });
+    c.restore();
     // 十字窗棂
     const mW = Math.max(7, W * .012);
     const midX = wx0 + (wx1 - wx0) * .52;
     const midY = wy1 - (wy1 - wy0) * .42;
-    c.fillStyle = frameColor;
+    c.fillStyle = frameGrad;
     c.fillRect(midX - mW / 2, wy0, mW, wy1 - wy0);
     c.fillRect(wx0, midY - mW / 2, wx1 - wx0, mW);
     c.fillStyle = frameHi;
     c.fillRect(midX - mW / 2, wy0, 1.6, wy1 - wy0);
     c.fillRect(wx0, midY - mW / 2, wx1 - wx0, 1.6);
+    // 窗外的积雪（堆在窗洞底边）
+    c.save();
+    c.beginPath();
+    c.rect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+    c.clip();
+    c.fillStyle = "#dcebf4";
+    c.beginPath();
+    c.moveTo(wx0, wy1);
+    c.lineTo(wx0, wy1 - 7);
+    const snowSeg = 9;
+    for (let i = 0; i < snowSeg; i += 1) {
+      const sx0 = wx0 + (wx1 - wx0) * i / snowSeg;
+      const sx1 = wx0 + (wx1 - wx0) * (i + 1) / snowSeg;
+      const peak = wy1 - 8 - (i % 2 ? 7 : 3);
+      c.quadraticCurveTo((sx0 + sx1) / 2, peak, sx1, wy1 - 7);
+    }
+    c.lineTo(wx1, wy1);
+    c.closePath();
+    c.fill();
+    c.restore();
     // 窗台
     const sillH = Math.max(12, H * .017);
-    c.fillStyle = "#c9a672";
+    c.fillStyle = "#2a1c10";
+    c.fillRect(wx0 - fW - 6, wy1 + fW + sillH - 3, (wx1 - wx0) + fW * 2 + 12, 6);
+    const sillGrad = c.createLinearGradient(0, wy1 + fW - 2, 0, wy1 + fW + sillH);
+    sillGrad.addColorStop(0, "#d8b684");
+    sillGrad.addColorStop(1, "#a9885a");
+    c.fillStyle = sillGrad;
     c.fillRect(wx0 - fW - 8, wy1 + fW - 2, (wx1 - wx0) + fW * 2 + 16, sillH);
-    c.fillStyle = "rgba(0,0,0,.28)";
-    c.fillRect(wx0 - fW - 8, wy1 + fW + sillH - 2, (wx1 - wx0) + fW * 2 + 16, 4);
     c.fillStyle = "#e9cf9a";
     c.beginPath();
     c.arc(midX, midY, 5, 0, TAU);
     c.fill();
+    c.fillStyle = "rgba(90,66,30,.65)";
+    c.beginPath();
+    c.arc(midX, midY, 1.6, 0, TAU);
+    c.fill();
 
-    // —— 窗帘杆与红窗帘 ——
+    // —— 窗帘杆与红窗帘（带褶皱明暗）——
     const rodY = wy0 - fW - Math.max(10, H * .014);
     c.strokeStyle = "#c79a52";
     c.lineWidth = 5;
     c.lineCap = "round";
     c.beginPath();
-    c.moveTo(wx0 - fW - W * .09, rodY);
+    c.moveTo(wx0 - fW - W * .1, rodY);
     c.lineTo(wx1 + fW + W * .04, rodY);
     c.stroke();
     c.fillStyle = "#e8c47c";
     c.beginPath();
-    c.arc(wx0 - fW - W * .095, rodY, 7, 0, TAU);
+    c.arc(wx0 - fW - W * .102, rodY, 7.5, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(120,84,30,.6)";
+    c.beginPath();
+    c.arc(wx0 - fW - W * .102, rodY, 3, 0, TAU);
     c.fill();
     const curtainW = Math.max(46, W * .115);
     const curtainTop = rodY + 2;
@@ -2372,7 +2618,12 @@
       const dir = side === "left" ? -1 : 1;
       const height = curtainBottom - curtainTop;
       c.save();
-      c.fillStyle = "#a8332f";
+      const cg = c.createLinearGradient(edge, 0, edge + dir * curtainW, 0);
+      cg.addColorStop(0, "#8e2724");
+      cg.addColorStop(.45, "#b23a35");
+      cg.addColorStop(.62, "#c14a43");
+      cg.addColorStop(1, "#8e2724");
+      c.fillStyle = cg;
       c.beginPath();
       c.moveTo(edge, curtainTop);
       c.lineTo(edge + dir * curtainW, curtainTop);
@@ -2389,84 +2640,278 @@
       );
       c.closePath();
       c.fill();
-      c.strokeStyle = "rgba(70,12,14,.4)";
-      c.lineWidth = 2.4;
-      for (let i = 1; i <= 3; i += 1) {
-        const fx = edge + dir * curtainW * (i / 4.4);
+      // 褶皱明暗
+      for (let i = 1; i <= 4; i += 1) {
+        const fx = edge + dir * curtainW * (i / 5);
+        c.strokeStyle = i % 2 ? "rgba(70,12,14,.38)" : "rgba(255,170,150,.16)";
+        c.lineWidth = 2.6;
         c.beginPath();
         c.moveTo(fx, curtainTop + 4);
         c.quadraticCurveTo(fx + dir * 6, curtainTop + height * .4, fx - dir * 8, curtainTop + height * .56);
         c.stroke();
       }
+      // 束带
       const tieY = curtainTop + height * .62;
       c.strokeStyle = "#e8c47c";
-      c.lineWidth = 5;
+      c.lineWidth = 5.5;
       c.beginPath();
       c.moveTo(edge - dir * 4, tieY);
       c.quadraticCurveTo(edge + dir * curtainW * .3, tieY + 9, edge + dir * curtainW * .62, tieY - 3);
       c.stroke();
+      c.fillStyle = "#f4d992";
+      c.beginPath();
+      c.arc(edge + dir * curtainW * .58, tieY - 1, 4.4, 0, TAU);
+      c.fill();
       c.restore();
     };
     drawCurtain("left");
     drawCurtain("right");
 
-    // —— 窗台上的小盆栽与蜡烛 ——
+    // —— 窗台上的小盆栽与玻璃罐蜡烛 ——
     const sillY = wy1 + fW + 2;
     const potX = wx1 - (wx1 - wx0) * .36;
-    c.fillStyle = "#b5664a";
+    // 花盆带明暗
+    const potGrad = c.createLinearGradient(potX - 16, 0, potX + 16, 0);
+    potGrad.addColorStop(0, "#c4724f");
+    potGrad.addColorStop(.5, "#b5664a");
+    potGrad.addColorStop(1, "#8f4f38");
+    c.fillStyle = potGrad;
     c.beginPath();
-    c.moveTo(potX - 14, sillY - 20);
-    c.lineTo(potX + 14, sillY - 20);
-    c.lineTo(potX + 10, sillY);
-    c.lineTo(potX - 10, sillY);
+    c.moveTo(potX - 15, sillY - 21);
+    c.lineTo(potX + 15, sillY - 21);
+    c.lineTo(potX + 11, sillY);
+    c.lineTo(potX - 11, sillY);
     c.closePath();
     c.fill();
+    c.fillStyle = "#d08a63";
+    c.fillRect(potX - 17, sillY - 24, 34, 5);
     c.fillStyle = "#5cc98a";
-    [[-12, -16, -.7], [0, -22, 0], [12, -16, .7], [-6, -30, -.35], [7, -32, .3]].forEach(([dx, dy, rot]) => {
+    [[-13, -14, -.7], [0, -20, 0], [13, -14, .7], [-7, -30, -.35], [7, -32, .3], [0, -36, 0]].forEach(([dx, dy, rot]) => {
       c.save();
       c.translate(potX + dx, sillY - 20 + dy);
       c.rotate(rot);
+      c.fillStyle = rot === 0 ? "#4dbb7d" : "#66d396";
       c.beginPath();
-      c.ellipse(0, -6, 5.5, 13, 0, 0, TAU);
+      c.ellipse(0, -6, 5.2, 13, 0, 0, TAU);
       c.fill();
+      c.strokeStyle = "rgba(20,90,60,.5)";
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(0, -14);
+      c.lineTo(0, 3);
+      c.stroke();
       c.restore();
     });
+    // 玻璃罐蜡烛
     const candleX = wx1 - (wx1 - wx0) * .12;
-    const candleGlow = c.createRadialGradient(candleX, sillY - 36, 0, candleX, sillY - 36, 66);
-    candleGlow.addColorStop(0, "rgba(255,206,120,.55)");
-    candleGlow.addColorStop(1, "rgba(255,206,120,0)");
+    const flicker = .82 + .18 * Math.sin(t * 7.5);
+    const candleGlow = c.createRadialGradient(candleX, sillY - 38, 0, candleX, sillY - 38, 70);
+    candleGlow.addColorStop(0, `rgba(255,208,124,${(.6 * flicker).toFixed(3)})`);
+    candleGlow.addColorStop(.45, `rgba(255,190,100,${(.2 * flicker).toFixed(3)})`);
+    candleGlow.addColorStop(1, "rgba(255,190,100,0)");
     c.fillStyle = candleGlow;
     c.beginPath();
-    c.arc(candleX, sillY - 36, 66, 0, TAU);
+    c.arc(candleX, sillY - 38, 70, 0, TAU);
     c.fill();
+    c.fillStyle = "rgba(214,236,244,.22)";
+    c.beginPath();
+    c.ellipse(candleX, sillY - 2, 14, 4, 0, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(214,236,244,.2)";
+    c.fillRect(candleX - 10, sillY - 26, 20, 25);
     c.fillStyle = "#f2e6c8";
-    c.fillRect(candleX - 6, sillY - 24, 12, 24);
+    c.fillRect(candleX - 6, sillY - 23, 12, 22);
+    c.fillStyle = "#ffe6b0";
+    c.fillRect(candleX - 6, sillY - 23, 3, 22);
+    c.strokeStyle = "#3a2a18";
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(candleX, sillY - 23);
+    c.lineTo(candleX + .5, sillY - 26.5);
+    c.stroke();
     c.fillStyle = "#ffd98a";
     c.beginPath();
-    c.ellipse(candleX, sillY - 32, 5, 10, 0, 0, TAU);
+    c.ellipse(candleX, sillY - 33, 4.6, 9.5 * flicker, 0, 0, TAU);
     c.fill();
     c.fillStyle = "#fff6d8";
     c.beginPath();
-    c.ellipse(candleX, sillY - 30, 2.4, 5.5, 0, 0, TAU);
+    c.ellipse(candleX, sillY - 31, 2.2, 5.2 * flicker, 0, 0, TAU);
     c.fill();
+    c.strokeStyle = "rgba(220,240,248,.4)";
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(candleX - 9, sillY - 24);
+    c.lineTo(candleX - 9, sillY - 3);
+    c.stroke();
 
-    // —— 地板上的小礼物盒 ——
-    const box = (bx, by, bw, bh, col, rib) => {
-      c.fillStyle = col;
-      c.fillRect(bx, by, bw, bh);
+    // —— 地板上的立体礼物盒（带顶部/侧面、丝带、蝴蝶结、高光与投影）——
+    const drawGift = (gx, gy, gw, gh, body, dark, light, rib, ribLight, pattern) => {
+      const d = gw * .24;
+      const dz = d * .85;
+      // 地面投影
+      c.fillStyle = "rgba(0,0,0,.34)";
+      c.beginPath();
+      c.ellipse(gx + gw * .52 + d * .45, gy + 2, gw * .68, Math.max(4, gh * .13), 0, 0, TAU);
+      c.fill();
+      // 右侧面
+      c.fillStyle = dark;
+      c.beginPath();
+      c.moveTo(gx + gw, gy - gh);
+      c.lineTo(gx + gw + d, gy - gh - dz);
+      c.lineTo(gx + gw + d, gy - dz);
+      c.lineTo(gx + gw, gy);
+      c.closePath();
+      c.fill();
+      // 顶面
+      c.fillStyle = light;
+      c.beginPath();
+      c.moveTo(gx, gy - gh);
+      c.lineTo(gx + d, gy - gh - dz);
+      c.lineTo(gx + gw + d, gy - gh - dz);
+      c.lineTo(gx + gw, gy - gh);
+      c.closePath();
+      c.fill();
+      // 正面
+      const fg = c.createLinearGradient(gx, gy - gh, gx + gw, gy);
+      fg.addColorStop(0, light);
+      fg.addColorStop(.4, body);
+      fg.addColorStop(1, dark);
+      c.fillStyle = fg;
+      c.fillRect(gx, gy - gh, gw, gh);
+      // 盒盖分界
+      const lidH = gh * .26;
+      c.fillStyle = "rgba(255,255,255,.12)";
+      c.fillRect(gx, gy - gh, gw, lidH);
+      c.strokeStyle = "rgba(0,0,0,.3)";
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(gx, gy - gh + lidH);
+      c.lineTo(gx + gw, gy - gh + lidH);
+      c.stroke();
+      c.strokeStyle = "rgba(255,255,255,.2)";
+      c.beginPath();
+      c.moveTo(gx, gy - gh + 1);
+      c.lineTo(gx + gw, gy - gh + 1);
+      c.stroke();
+      // 花纹
+      if (pattern === "dots") {
+        c.fillStyle = "rgba(255,240,210,.35)";
+        for (let r = 0; r < 3; r += 1) {
+          for (let q = 0; q < 4; q += 1) {
+            c.beginPath();
+            c.arc(gx + gw * (.16 + q * .24) + (r % 2) * gw * .1, gy - gh * (.34 + r * .22), gw * .035, 0, TAU);
+            c.fill();
+          }
+        }
+      } else if (pattern === "stripes") {
+        c.save();
+        c.beginPath();
+        c.rect(gx, gy - gh + lidH, gw, gh - lidH);
+        c.clip();
+        c.strokeStyle = "rgba(255,240,210,.2)";
+        c.lineWidth = gw * .06;
+        for (let sx = gx - gh; sx < gx + gw + gh; sx += gw * .18) {
+          c.beginPath();
+          c.moveTo(sx, gy);
+          c.lineTo(sx + gh, gy - gh);
+          c.stroke();
+        }
+        c.restore();
+      }
+      // 竖向丝带：正面
+      const rw = gw * .13;
+      const rx0 = gx + gw * .5 - rw;
+      const rg = c.createLinearGradient(rx0, 0, rx0 + rw * 2, 0);
+      rg.addColorStop(0, rib);
+      rg.addColorStop(.5, ribLight);
+      rg.addColorStop(1, rib);
+      c.fillStyle = rg;
+      c.fillRect(rx0, gy - gh + lidH * .4, rw * 2, gh - lidH * .4);
+      // 竖向丝带：顶面
+      c.fillStyle = ribLight;
+      c.beginPath();
+      c.moveTo(rx0, gy - gh);
+      c.lineTo(rx0 + d, gy - gh - dz);
+      c.lineTo(rx0 + rw * 2 + d, gy - gh - dz);
+      c.lineTo(rx0 + rw * 2, gy - gh);
+      c.closePath();
+      c.fill();
+      // 横向丝带：正面 + 右侧面
+      const hy = gy - gh * .58;
+      const hh = gh * .13;
       c.fillStyle = rib;
-      c.fillRect(bx + bw * .5 - bw * .09, by, bw * .18, bh);
-      c.fillRect(bx, by + bh * .3, bw, bh * .14);
-      c.fillStyle = "rgba(255,255,255,.16)";
-      c.fillRect(bx, by, bw, bh * .12);
+      c.fillRect(gx, hy - hh, gw, hh * 2);
+      c.fillStyle = "rgba(255,255,255,.22)";
+      c.fillRect(gx, hy - hh * .35, gw, hh * .5);
+      c.fillStyle = dark === body ? rib : rib;
+      c.beginPath();
+      c.moveTo(gx + gw, hy - hh);
+      c.lineTo(gx + gw + d, hy - hh - dz);
+      c.lineTo(gx + gw + d, hy + hh - dz);
+      c.lineTo(gx + gw, hy + hh);
+      c.closePath();
+      c.fill();
+      // 顶面横向丝带
+      const topY = gy - gh;
+      const ty0 = topY - dz * .45;
+      c.beginPath();
+      c.moveTo(gx + d * .45, ty0 - hh * .75);
+      c.lineTo(gx + gw + d * .45, ty0 - hh * .75);
+      c.lineTo(gx + gw + d * .45, ty0 + hh * .75);
+      c.lineTo(gx + d * .45, ty0 + hh * .75);
+      c.closePath();
+      c.fill();
+      // 蝴蝶结：两个环 + 结 + 飘带
+      const bowX = rx0 + rw + d * .5;
+      const bowY = topY - dz * .55;
+      const loopW = gw * .2;
+      const loopH = gh * .17;
+      c.fillStyle = rib;
+      c.beginPath();
+      c.ellipse(bowX - loopW * .82, bowY, loopW, loopH, -.45, 0, TAU);
+      c.fill();
+      c.beginPath();
+      c.ellipse(bowX + loopW * .82, bowY, loopW, loopH, .45, 0, TAU);
+      c.fill();
+      c.fillStyle = ribLight;
+      c.beginPath();
+      c.ellipse(bowX - loopW * .78, bowY - loopH * .2, loopW * .55, loopH * .5, -.45, 0, TAU);
+      c.fill();
+      c.beginPath();
+      c.ellipse(bowX + loopW * .78, bowY - loopH * .2, loopW * .55, loopH * .5, .45, 0, TAU);
+      c.fill();
+      c.fillStyle = rib;
+      c.beginPath();
+      c.moveTo(bowX - loopW * .3, bowY);
+      c.lineTo(bowX - loopW * .75, bowY + loopH * 1.9);
+      c.lineTo(bowX - loopW * .12, bowY + loopH * 1.1);
+      c.closePath();
+      c.fill();
+      c.beginPath();
+      c.moveTo(bowX + loopW * .3, bowY);
+      c.lineTo(bowX + loopW * .75, bowY + loopH * 1.9);
+      c.lineTo(bowX + loopW * .12, bowY + loopH * 1.1);
+      c.closePath();
+      c.fill();
+      c.fillStyle = ribLight;
+      c.beginPath();
+      c.arc(bowX, bowY, loopH * .55, 0, TAU);
+      c.fill();
+      c.strokeStyle = "rgba(0,0,0,.35)";
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(gx + gw, gy - gh);
+      c.lineTo(gx + gw, gy);
+      c.stroke();
     };
-    box(W * .04, H * .865, W * .075, H * .052, "#b8453f", "#f2cc82");
-    box(W * .1, H * .878, W * .06, H * .043, "#2f7f62", "#f2cc82");
-    box(W * .72, H * .872, W * .085, H * .056, "#c9964c", "#b8453f");
+    drawGift(W * .03, H * .925, W * .09, H * .062, "#c2463f", "#8a2a27", "#e0655c", "#e3b25e", "#ffe0a0", "dots");
+    drawGift(W * .118, H * .945, W * .062, H * .045, "#2f8a68", "#1c5c46", "#49ad86", "#f2cc82", "#ffe6b4", "stripes");
+    drawGift(W * .665, H * .93, W * .095, H * .06, "#d7a04c", "#94682a", "#efc574", "#bd3d36", "#e26a5e", "dots");
+    drawGift(W * .595, H * .948, W * .05, H * .034, "#b8453f", "#7c2a27", "#d9635b", "#f2cc82", "#ffe6b4", null);
 
     // —— 小家伙站在窗边，看着窗外的夜空 ——
-    const charH = Math.min(W * .9, H * .42);
-    drawPreludeCharacter(c, W * .3, H * .94, charH, t);
+    const charH = Math.min(W * .9, H * .44);
+    drawPreludeCharacter(c, W * .32, H * .94, charH, t);
 
     c.restore();
   }
