@@ -754,43 +754,49 @@
   let musicLoop = 0;
   let musicIndex = 0;
 
-  const MUSIC_BPM = 104;
+  const MUSIC_BPM = 112;
   const MUSIC_BEAT = 60 / MUSIC_BPM;
-  const MUSIC_LOOP_BEATS = 64;
-  // Music-box arrangement of "Jingle Bells" (traditional, public domain): melody one
-  // octave up for a celesta sparkle, plus a soft bass and arpeggio per bar.
+  const MUSIC_LOOP_BEATS = 48;
+  // Music-box arrangement of "We Wish You a Merry Christmas" (traditional carol, public
+  // domain — the same tune as the shared 《Merry Christmas》 track), transposed to
+  // D major: melody in a bright celesta register with a soft waltz accompaniment.
+  // 3/4 time, one-beat pickup, 16 bars: [midi, beats].
   const MUSIC_MELODY = [
-    [76, 1], [76, 1], [76, 2],
-    [76, 1], [76, 1], [76, 2],
-    [76, 1], [79, 1], [72, 1], [74, 1],
-    [76, 4],
-    [77, 1], [77, 1], [77, 1], [77, 1],
-    [77, 1], [76, 1], [76, 1], [76, 1],
-    [76, 1], [74, 1], [74, 1], [76, 1],
-    [74, 2], [79, 2],
-    [76, 1], [76, 1], [76, 2],
-    [76, 1], [76, 1], [76, 2],
-    [76, 1], [79, 1], [72, 1], [74, 1],
-    [76, 4],
-    [77, 1], [77, 1], [77, 1], [77, 1],
-    [77, 1], [76, 1], [76, 1], [76, 1],
-    [79, 1], [79, 1], [77, 1], [74, 1],
-    [72, 4]
+    [69, 1],                                        // pickup "We"
+    [74, 1], [74, .5], [76, .5], [74, .5], [73, .5],
+    [71, 1], [71, 1], [71, 1],
+    [76, 1], [76, .5], [78, .5], [76, .5], [74, .5],
+    [73, 1], [69, 1], [69, 1],
+    [78, 1], [78, .5], [79, .5], [78, .5], [76, .5],
+    [74, 1], [71, 1], [71, .5], [71, .5],
+    [71, 1], [76, 1], [73, 1],
+    [74, 2], [69, 1],                               // "…year" + pickup
+    [74, 1], [74, 1], [74, 1],
+    [73, 2], [73, 1],
+    [74, 1], [73, 1], [71, 1],
+    [69, 2], [78, 1],
+    [79, 1], [78, 1], [76, 1],
+    [81, 1], [69, 1], [69, .5], [69, .5],
+    [71, 1], [76, 1], [73, 1],
+    [74, 2]
   ];
+  // One chord per 3/4 bar (bars 1-8 then 9-16): D G Em A D G A D | D A D D Em A A D
+  const MUSIC_BARS = [50, 55, 52, 57, 50, 55, 57, 50, 50, 57, 50, 50, 52, 57, 57, 50];
   const MUSIC_EVENTS = (() => {
     const events = [];
     let beat = 0;
     for (const [midi, length] of MUSIC_MELODY) {
-      events.push({ beat, midi, dur: Math.min(2.4, Math.max(.9, length * MUSIC_BEAT * 1.8)), vol: .034 });
+      events.push({ beat, midi, dur: Math.min(2.2, Math.max(.95, length * MUSIC_BEAT * 1.9)), vol: .03, lead: true });
       beat += length;
     }
-    const chords = [48, 48, 48, 48, 53, 48, 55, 55, 48, 48, 48, 48, 53, 48, 55, 48];
-    chords.forEach((root, bar) => {
-      const barBeat = bar * 4;
-      events.push({ beat: barBeat, midi: root, dur: 2.3, vol: .024 });
-      events.push({ beat: barBeat + 2, midi: root + 7, dur: 1.7, vol: .011 });
-      events.push({ beat: barBeat + 1, midi: root + 12, dur: .9, vol: .008 });
-      events.push({ beat: barBeat + 3, midi: root + 19, dur: .9, vol: .006 });
+    MUSIC_BARS.forEach((root, bar) => {
+      const barBeat = 1 + bar * 3;
+      const minor = root === 52;
+      events.push({ beat: barBeat, midi: root, dur: 1.9, vol: .02 });
+      events.push({ beat: barBeat + 1, midi: root + 12, dur: .75, vol: .007 });
+      events.push({ beat: barBeat + 1, midi: root + (minor ? 15 : 16), dur: .75, vol: .006 });
+      events.push({ beat: barBeat + 2, midi: root + 12, dur: .75, vol: .006 });
+      events.push({ beat: barBeat + 2, midi: root + (minor ? 15 : 16), dur: .75, vol: .005 });
     });
     events.sort((a, b) => a.beat - b.beat);
     return events;
@@ -807,10 +813,11 @@
     return audioContext;
   }
 
-  function musicNote(midi, when, duration, volume) {
+  function musicNote(midi, when, duration, volume, lead = false) {
     if (!audioContext || !musicGain) return;
     const frequency = 440 * Math.pow(2, (midi - 69) / 12);
-    for (const [ratio, amp] of [[1, 1], [2, .22], [3.01, .06]]) {
+    const partials = lead ? [[1, 1], [2, .2], [3.01, .05]] : [[1, 1], [2, .12]];
+    for (const [ratio, amp] of partials) {
       const oscillator = audioContext.createOscillator();
       const gain = audioContext.createGain();
       oscillator.type = "sine";
@@ -833,7 +840,7 @@
       const event = MUSIC_EVENTS[musicIndex];
       const when = musicEpoch + (musicLoop * MUSIC_LOOP_BEATS + event.beat) * MUSIC_BEAT;
       if (when > horizon) break;
-      if (when > audioContext.currentTime - .05) musicNote(event.midi, when, event.dur, event.vol);
+      if (when > audioContext.currentTime - .05) musicNote(event.midi, when, event.dur, event.vol, event.lead);
       musicIndex++;
       if (musicIndex >= MUSIC_EVENTS.length) {
         musicIndex = 0;
