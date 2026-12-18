@@ -72,7 +72,6 @@
   const memoryModal = $("#memoryModal");
   const aboutSheet = $("#aboutSheet");
   const toast = $("#toast");
-  const photoInput = $("#photoInput");
   const soundBtn = $("#soundBtn");
   const introMessages = [
     "愿幸运都为你而来",
@@ -82,46 +81,62 @@
     "最后一封祝福，愿美好都属于你"
   ];
 
+  // 八张回忆照片。focus 用于拍立得小卡片按 1.46 比例裁切时的取景重心；
+  // portrait 的照片在放大弹层里改用竖幅展示，避免把海报和竖图裁掉。
   const memories = [
     {
-      title: "A night in the cabin",
-      story: "雪落得很轻，木屋里却亮着整个冬天最暖的光。",
-      art: "assets/memory-cabin.svg"
+      title: "A promise in silver",
+      story: "两枚戒指轻轻扣在一起，把说不出口的约定挂在了心口。",
+      art: "assets/memory-necklace.jpg",
+      focus: "50% 62%",
+      portrait: true
     },
     {
-      title: "A walk through the city",
-      story: "街灯一盏盏亮起，我们把平常的夜晚走成了节日。",
-      art: "assets/memory-city.svg"
+      title: "Sour & spicy fish",
+      story: "一盆酸菜鱼端上桌，鱼片嫩得刚好，连汤都要多喝两口。",
+      art: "assets/memory-fish.jpg",
+      focus: "50% 50%",
+      portrait: true
     },
     {
-      title: "The way home",
-      story: "路的尽头总有一扇窗，为晚归的人留着一盏灯。",
-      art: "assets/memory-road.svg"
+      title: "Hello, Yuexin Meow",
+      story: "戴着黄帽子的月薪喵来报到，软乎乎地住进了我的日常。",
+      art: "assets/memory-meow.jpg",
+      focus: "50% 56%",
+      portrait: true
     },
     {
-      title: "Cozy moments",
-      story: "火炉噼啪作响，时间在热可可的香气里慢慢停下来。",
-      art: "assets/memory-fire.svg"
+      title: "Traces of Justice",
+      story: "大银幕亮起《神探痕迹》，跟着一束光一路追到真相大白。",
+      art: "assets/memory-movie.jpg",
+      focus: "50% 48%",
+      portrait: true
     },
     {
-      title: "Around the table",
-      story: "杯盘轻轻相碰，想念的人刚好都坐在身旁。",
-      art: "assets/memory-table.svg"
+      title: "Too cute to eat",
+      story: "烤得金黄的饼干上印着一张小狗笑脸，可爱得让人舍不得咬下去。",
+      art: "assets/memory-cookie.jpg",
+      focus: "50% 50%",
+      portrait: true
     },
     {
-      title: "Winter stars",
-      story: "窗外是安静的雪，窗内装着说不完的愿望。",
-      art: "assets/memory-window.svg"
+      title: "Riding the waves",
+      story: "八仙过海，各显神通；浪花溅上船头，好像我们也跟着去了一趟仙境。",
+      art: "assets/memory-immortals.jpg",
+      focus: "50% 50%"
     },
     {
-      title: "Under the tree",
-      story: "礼物会拆开，但准备惊喜时的那份期待一直留了下来。",
-      art: "assets/memory-gifts.svg"
+      title: "Three Kingdoms night",
+      story: "新拆封的《三国杀》标准版，221 张卡牌，够我们热热闹闹玩上好几个晚上。",
+      art: "assets/memory-sanguosha.jpg",
+      focus: "50% 60%",
+      portrait: true
     },
     {
-      title: "First snow",
-      story: "第一场雪来的时候，我们都不约而同地抬起了头。",
-      art: "assets/memory-snow.svg"
+      title: "Night walk by the lake",
+      story: "湖边的步道被彩灯和灯笼点亮，晚风很轻，适合慢慢走、慢慢说。",
+      art: "assets/memory-night-walk.jpg",
+      focus: "50% 50%"
     }
   ];
 
@@ -558,6 +573,8 @@
       image.src = memories[object.memoryIndex].art;
       image.alt = "";
       image.draggable = false;
+      image.decoding = "async";
+      image.style.objectPosition = memories[object.memoryIndex].focus || "50% 50%";
       const caption = document.createElement("span");
       caption.textContent = memories[object.memoryIndex].title;
       element.append(image, caption);
@@ -730,29 +747,6 @@
         arcX: 0,
         arcY: -25 + index * 12
       });
-    });
-  }
-
-  function appendMemoryObject(memoryIndex) {
-    const index = memoryIndex;
-    addWorldObject({
-      kind: "memory",
-      memoryIndex: index,
-      compact: {
-        x: -44 + (index % 4) * 34,
-        y: -108 + (index % 4) * 64,
-        scale: 1,
-        rot: (index % 2 ? 1 : -1) * 5
-      },
-      orbit: {
-        phase: index * TAU / Math.max(memories.length, 8) + .28,
-        rx: .82 + (index % 3) * .13,
-        ry: .7 + (index % 4) * .09,
-        speed: .105 + (index % 3) * .018,
-        expandedRot: (index % 2 ? 1 : -1) * (4 + index * .5)
-      },
-      arcX: (index % 2 ? 1 : -1) * 60,
-      arcY: -12 - (index % 3) * 16
     });
   }
 
@@ -1109,8 +1103,11 @@
   function renderMemory(index) {
     state.memory = (index + memories.length) % memories.length;
     const memory = memories[state.memory];
-    $("#modalImage").src = memory.art;
-    $("#modalImage").alt = memory.title;
+    const image = $("#modalImage");
+    image.src = memory.art;
+    image.alt = memory.title;
+    image.style.objectPosition = memory.focus || "50% 50%";
+    memoryModal.classList.toggle("is-portrait", !!memory.portrait);
     $("#memoryTitle").textContent = memory.title;
     $("#memoryStory").textContent = memory.story;
     $("#modalNumber").textContent = `MEMORY ${String(state.memory + 1).padStart(2, "0")}`;
@@ -1703,7 +1700,7 @@
     openGift(index);
   }
 
-  // ————— 玩法说明与上传 —————
+  // ————— 玩法说明 —————
   function openSheet() {
     state.sheetOpen = true;
     aboutSheet.classList.add("is-open");
@@ -1721,30 +1718,6 @@
 
   function updateMemoryCount() {
     $("#memoryCount").textContent = String(memories.length);
-  }
-
-  function handleUploads(fileList) {
-    const files = [...fileList].filter(file => file.type.startsWith("image/"));
-    if (!files.length) {
-      showToast("请选择 JPG、PNG 或 WEBP 图片");
-      return;
-    }
-    const accepted = files.slice(0, 6);
-    accepted.forEach((file, index) => {
-      const art = URL.createObjectURL(file);
-      const memoryIndex = memories.length;
-      memories.push({
-        title: `Our little memory${accepted.length > 1 ? ` ${index + 1}` : ""}`,
-        story: "这一刻很普通，却因为被认真记住而闪闪发光。",
-        art,
-        uploaded: true
-      });
-      appendMemoryObject(memoryIndex);
-    });
-    updateMemoryCount();
-    if (state.target < .5) setExpansionTarget(1);
-    showToast(`已把 ${accepted.length} 张照片挂上圣诞树`);
-    photoInput.value = "";
   }
 
   // ————— 拖动旋转舞台 —————
@@ -1868,9 +1841,6 @@
     $("#aboutBtn").addEventListener("click", openSheet);
     $("#sheetClose").addEventListener("click", closeSheet);
     $("#sheetBackdrop").addEventListener("click", closeSheet);
-
-    $("#uploadBtn").addEventListener("click", () => photoInput.click());
-    photoInput.addEventListener("change", () => handleUploads(photoInput.files));
 
     soundBtn.addEventListener("click", () => {
       state.sound = !state.sound;

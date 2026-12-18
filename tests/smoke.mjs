@@ -208,31 +208,96 @@ try {
   }
   await screenshot("03-galaxy");
 
-  await send("DOM.enable");
-  const documentTree = await send("DOM.getDocument", { depth: -1 });
-  const photoInputNode = await send("DOM.querySelector", {
-    nodeId: documentTree.root.nodeId,
-    selector: "#photoInput"
-  });
-  await send("DOM.setFileInputFiles", {
-    nodeId: photoInputNode.nodeId,
-    files: [join(outputDir, "01-intro.png")]
-  });
-  await waitFor("document.querySelector('#memoryCount').textContent === '9'");
-  const uploadState = await evaluate(`({
-    count: document.querySelector('#memoryCount').textContent,
-    cards: document.querySelectorAll('.memory-card').length
-  })`);
-  if (uploadState.count !== "9" || uploadState.cards !== 9) {
-    throw new Error(`Upload failed: ${JSON.stringify(uploadState)}`);
+  // —— 回忆照片：八张本地照片，上传入口已移除 ——
+  await waitFor("document.querySelectorAll('.memory-card img').length === 8 && [...document.querySelectorAll('.memory-card img')].every(img => img.complete && img.naturalWidth > 0)", 10000);
+  const galleryState = await evaluate(`(() => {
+    const cards = [...document.querySelectorAll('.memory-card')];
+    const images = cards.map(card => card.querySelector('img'));
+    return {
+      count: cards.length,
+      counter: document.querySelector('#memoryCount').textContent,
+      uploadButton: !!document.querySelector('#uploadBtn, .upload-button'),
+      fileInputs: document.querySelectorAll('input[type="file"]').length,
+      sources: images.map(img => img.getAttribute('src')),
+      loaded: images.every(img => img.complete && img.naturalWidth > 0),
+      positions: images.map(img => img.style.objectPosition)
+    };
+  })()`);
+  if (galleryState.count !== 8 || galleryState.counter !== "8"
+    || galleryState.uploadButton || galleryState.fileInputs !== 0
+    || !galleryState.loaded
+    || !galleryState.sources.every(src => /^assets\/memory-[a-z-]+\.jpg$/.test(src))
+    || new Set(galleryState.sources).size !== 8) {
+    throw new Error(`Memory gallery failed: ${JSON.stringify(galleryState)}`);
   }
 
-  await evaluate("document.querySelector('.memory-card').click()");
-  await wait(550);
-  await waitFor("document.querySelector('#memoryModal').classList.contains('is-open')");
-  await screenshot("04-memory");
+  const memoryExpectations = [
+    { title: "A promise in silver", portrait: true },
+    { title: "Sour & spicy fish", portrait: true },
+    { title: "Hello, Yuexin Meow", portrait: true },
+    { title: "Traces of Justice", portrait: true },
+    { title: "Too cute to eat", portrait: true },
+    { title: "Riding the waves", portrait: false },
+    { title: "Three Kingdoms night", portrait: true },
+    { title: "Night walk by the lake", portrait: false }
+  ];
+  const memoryChecks = [];
+  for (let i = 0; i < memoryExpectations.length; i += 1) {
+    await evaluate(`document.querySelector('.memory-card[data-memory="${i}"]').click()`);
+    await waitFor("document.querySelector('#memoryModal').classList.contains('is-open')");
+    await waitFor("document.querySelector('#modalImage').complete && document.querySelector('#modalImage').naturalWidth > 0");
+    await wait(340);
+    const modalState = await evaluate(`(() => {
+      const img = document.querySelector('#modalImage');
+      const panel = document.querySelector('.modal-panel').getBoundingClientRect();
+      const rect = img.getBoundingClientRect();
+      return {
+        title: document.querySelector('#memoryTitle').textContent,
+        story: document.querySelector('#memoryStory').textContent,
+        number: document.querySelector('#modalNumber').textContent,
+        src: img.getAttribute('src'),
+        portrait: document.querySelector('#memoryModal').classList.contains('is-portrait'),
+        naturalWidth: img.naturalWidth,
+        naturalHeight: img.naturalHeight,
+        panelInside: panel.left >= 0 && panel.right <= innerWidth && panel.top >= 0 && panel.bottom <= innerHeight,
+        imageInside: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight && rect.width > 120 && rect.height > 120,
+        imageRatio: rect.width / rect.height
+      };
+    })()`);
+    const expected = memoryExpectations[i];
+    if (modalState.title !== expected.title || modalState.story.length < 10
+      || modalState.number !== `MEMORY 0${i + 1}`
+      || modalState.portrait !== expected.portrait
+      || modalState.src !== galleryState.sources[i]
+      || !(modalState.naturalWidth > 0)
+      || !modalState.panelInside || !modalState.imageInside
+      || (expected.portrait && modalState.imageRatio > 1)) {
+      throw new Error(`Memory ${i + 1} modal failed: ${JSON.stringify({ modalState, expected })}`);
+    }
+    memoryChecks.push({
+      title: modalState.title,
+      ratio: Number(modalState.imageRatio.toFixed(2)),
+      portrait: modalState.portrait
+    });
+    if (i === 0) await screenshot("04-memory");
+    if (i === 3) await screenshot("04b-memory-poster");
+    if (i === 5) await screenshot("04c-memory-landscape");
+    if (i === 7) await screenshot("04d-memory-wide");
+    if (i < memoryExpectations.length - 1) {
+      await evaluate("document.querySelector('#memoryNext').click()");
+      await wait(160);
+    }
+  }
   await evaluate("document.querySelector('#modalClose').click()");
   await wait(250);
+  const uploadRemovedState = await evaluate(`({
+    modalOpen: document.querySelector('#memoryModal').classList.contains('is-open'),
+    uploadButton: !!document.querySelector('#uploadBtn, .upload-button'),
+    fileInputs: document.querySelectorAll('input[type="file"]').length
+  })`);
+  if (uploadRemovedState.modalOpen || uploadRemovedState.uploadButton || uploadRemovedState.fileInputs !== 0) {
+    throw new Error(`Memory modal close / upload removal failed: ${JSON.stringify(uploadRemovedState)}`);
+  }
 
   await evaluate("document.querySelector('#wishBtn').click()");
   await wait(900);
@@ -608,7 +673,7 @@ try {
     finalGiftCleanup
   };
 
-  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState, transitionFrameSample, fireworkFrameSample, fireworkState, cleanupState, giftFlowState })}`);
+  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, galleryState, memoryChecks, uploadRemovedState, wishPageState, composerState, finalState, transitionFrameSample, fireworkFrameSample, fireworkState, cleanupState, giftFlowState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {

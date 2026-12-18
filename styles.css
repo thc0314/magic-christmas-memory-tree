@@ -487,7 +487,7 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   transition: filter .25s ease, box-shadow .25s ease;
 }
 .memory-card:hover { filter: brightness(1.17); box-shadow: 0 8px 25px rgba(0, 0, 0, .42), 0 0 20px rgba(255, 227, 151, .3); }
-.memory-card img { display: block; width: 100%; aspect-ratio: 1.46; object-fit: cover; pointer-events: none; }
+.memory-card img { display: block; width: 100%; aspect-ratio: 1.46; object-fit: cover; object-position: 50% 50%; pointer-events: none; background: #16362f; }
 .memory-card span {
   position: absolute;
   left: 4px; right: 4px; bottom: 3px;
@@ -773,36 +773,16 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
 }
 .icon-button:hover { background: rgba(255,255,255,.09); }
 .zoom-value { min-width: 32px; color: rgba(227, 246, 237, .7); font-family: Georgia, serif; font-size: 8px; text-align: center; }
-.upload-button {
-  position: absolute; right: clamp(18px, 3vw, 42px); bottom: 86px; z-index: 21;
-  display: flex; align-items: center; gap: 9px;
-  height: 45px; padding: 0 12px;
-  border: 1px solid rgba(218, 248, 234, .14);
-  border-radius: 9px;
-  background: rgba(3, 31, 28, .48);
-  color: #edf9f3;
-  text-align: left;
-  cursor: pointer;
-  backdrop-filter: blur(10px);
-  transition: transform .25s var(--ease), background .25s ease;
-}
-.upload-button:hover { transform: translateY(-2px); background: rgba(5, 48, 41, .76); }
-.upload-icon { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: rgba(255, 229, 164, .15); color: var(--gold-bright); font-size: 16px; }
-.upload-button span:last-child { display: flex; flex-direction: column; gap: 1px; }
-.upload-button b { font-size: 9px; letter-spacing: .03em; }
-.upload-button small { color: rgba(221, 242, 233, .55); font-family: Georgia, serif; font-size: 6px; letter-spacing: .06em; }
 
 #app[data-expanded="true"] .gesture-guide { opacity: .86; }
 #app[data-greeting="true"] .mode-panel,
 #app[data-greeting="true"] .memory-count,
 #app[data-greeting="true"] .gesture-guide,
 #app[data-greeting="true"] .mode-dock,
-#app[data-greeting="true"] .upload-button,
 #app[data-gifts="true"] .mode-panel,
 #app[data-gifts="true"] .memory-count,
 #app[data-gifts="true"] .gesture-guide,
-#app[data-gifts="true"] .mode-dock,
-#app[data-gifts="true"] .upload-button { opacity: 0; pointer-events: none; }
+#app[data-gifts="true"] .mode-dock { opacity: 0; pointer-events: none; }
 
 /* —————— 祝福语模式 —————— */
 .greeting-mode {
@@ -1752,7 +1732,13 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
 }
 .memory-modal.is-open .modal-panel { transform: none; }
 .modal-photo-wrap { position: relative; }
-.modal-photo-wrap img { display: block; width: 100%; aspect-ratio: 1.58; object-fit: cover; background: #203c3a; }
+.modal-photo-wrap img { display: block; width: 100%; aspect-ratio: 1.58; object-fit: cover; object-position: 50% 50%; background: #203c3a; }
+/* 竖幅回忆照片（海报、合影、食物特写）：弹层收窄成竖幅拍立得，保留完整画面 */
+.memory-modal.is-portrait .modal-panel { width: min(86vw, 430px); }
+.memory-modal.is-portrait .modal-photo-wrap img {
+  height: min(56vh, 560px);
+  aspect-ratio: auto;
+}
 .photo-tape { position: absolute; top: -16px; width: 65px; height: 25px; background: rgba(235, 205, 143, .67); box-shadow: 0 2px 5px rgba(35, 26, 14, .14); }
 .tape-left { left: 8%; transform: rotate(-4deg); }
 .tape-right { right: 8%; transform: rotate(3deg); }
@@ -1801,7 +1787,6 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
 .sheet-card h2 { margin: 0 0 23px; font-family: var(--serif); font-size: 28px; font-weight: 500; }
 .sheet-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 24px; }
 .sheet-steps div { display: flex; gap: 11px; }
-.sheet-steps div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .sheet-steps b { color: var(--gold); font-family: Georgia, serif; font-size: 12px; font-weight: 400; }
 .sheet-steps span { color: #b8d1c8; font-size: 12px; line-height: 1.65; }
 .sheet-steps strong { display: block; margin-bottom: 2px; color: #f4fbf8; font-size: 13px; }
@@ -1840,7 +1825,6 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   .mode-panel, .memory-count { top: 62px; }
   .gesture-guide { bottom: 15px; }
   .mode-dock { bottom: 39px; }
-  .upload-button { bottom: 66px; }
   .greeting-copy { top: 47%; }
 }
 
@@ -1869,8 +1853,6 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   .text-button span { display: none; }
   .mode-panel { left: 12px; top: 64px; width: 122px; padding: 8px 9px; }
   .memory-count { right: 12px; top: 64px; padding: 6px 8px; }
-  .upload-button { right: 12px; bottom: 100px; height: 40px; padding: 0 8px; }
-  .upload-button small { display: none; }
   .gesture-guide { bottom: 53px; gap: 11px; width: 94vw; justify-content: center; font-size: 8px; }
   .mode-dock { bottom: max(12px, env(safe-area-inset-bottom)); width: max-content; max-width: 96vw; }
   .dock-button { padding-inline: 9px; font-size: 9px; }
