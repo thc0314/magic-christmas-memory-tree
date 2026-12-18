@@ -417,7 +417,198 @@ try {
     || cleanupState.burstMetadata !== "") {
     throw new Error(`Firework cleanup failed: ${JSON.stringify(cleanupState)}`);
   }
-  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState, transitionFrameSample, fireworkFrameSample, fireworkState, cleanupState })}`);
+
+  // —— 拆礼物互动 ——
+  await evaluate("document.querySelector('#giftBtn').click()");
+  await waitFor("document.querySelector('#app').dataset.gifts === 'true'");
+  await wait(700);
+  await screenshot("11-gift-tray");
+  const giftTrayState = await evaluate(`(() => {
+    const tiles = [...document.querySelectorAll('.gift-tile')];
+    const rects = tiles.map(t => t.getBoundingClientRect());
+    return {
+      tiles: tiles.length,
+      progress: document.querySelector('#giftProgress').textContent,
+      opened: tiles.filter(t => t.classList.contains('is-opened')).length,
+      inside: rects.every(r => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight),
+      modalHidden: !document.querySelector('#giftModal').classList.contains('is-open'),
+      badge: document.querySelector('#giftBadge').textContent,
+      dockHidden: getComputedStyle(document.querySelector('.mode-dock')).opacity === '0',
+      overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight
+    };
+  })()`);
+  if (giftTrayState.tiles !== 5 || giftTrayState.progress !== "已拆开 0 / 5"
+    || giftTrayState.opened !== 0 || !giftTrayState.inside || !giftTrayState.modalHidden
+    || giftTrayState.badge !== "5" || !giftTrayState.dockHidden || giftTrayState.overflow) {
+    throw new Error(`Gift tray failed: ${JSON.stringify(giftTrayState)}`);
+  }
+
+  await evaluate("document.querySelector('.gift-tile').click()");
+  await waitFor("document.querySelector('#giftModal').classList.contains('is-open')");
+  await wait(520);
+  await screenshot("12-gift-wrapped");
+  const wrappedState = await evaluate(`({
+    stage: document.querySelector('#giftPanel').dataset.stage,
+    title: document.querySelector('#giftTitle').textContent,
+    primary: document.querySelector('#giftPrimaryBtn').textContent,
+    cardDisplay: getComputedStyle(document.querySelector('#giftCard')).display
+  })`);
+  if (wrappedState.stage !== "wrapped" || wrappedState.title !== "拥抱兑换券"
+    || wrappedState.primary !== "拆开礼物 ✦" || wrappedState.cardDisplay !== "none") {
+    throw new Error(`Gift wrapped stage failed: ${JSON.stringify(wrappedState)}`);
+  }
+  await evaluate("document.querySelector('#giftPrimaryBtn').click()");
+  await wait(430);
+  await screenshot("12b-gift-unwrapping");
+  await waitFor("document.querySelector('#giftPanel').dataset.stage === 'opened'", 4000);
+  await wait(780);
+  await screenshot("13-gift-opened");
+  const openedState = await evaluate(`(() => {
+    const card = document.querySelector('#giftCard').getBoundingClientRect();
+    return {
+      stage: document.querySelector('#giftPanel').dataset.stage,
+      title: document.querySelector('#giftTitle').textContent,
+      messageLength: document.querySelector('#giftMessage').textContent.length,
+      note: document.querySelector('#giftCardNo').textContent,
+      primary: document.querySelector('#giftPrimaryBtn').textContent,
+      cardOpacity: getComputedStyle(document.querySelector('#giftCard')).opacity,
+      cardInside: card.left >= 0 && card.right <= innerWidth && card.top >= 0 && card.bottom <= innerHeight,
+      treeOpened: document.querySelector('.object-gift[data-gift="0"]').classList.contains('is-opened'),
+      trayOpened: document.querySelector('.gift-tile').classList.contains('is-opened'),
+      progress: document.querySelector('#giftProgress').textContent,
+      badge: document.querySelector('#giftBadge').textContent,
+      received: document.querySelector('#giftPanel').classList.contains('is-received')
+    };
+  })()`);
+  if (openedState.stage !== "opened" || openedState.title !== "拥抱兑换券"
+    || openedState.messageLength < 20 || !openedState.cardInside || Number(openedState.cardOpacity) < .95
+    || !openedState.treeOpened || !openedState.trayOpened
+    || openedState.progress !== "已拆开 1 / 5" || openedState.badge !== "4" || openedState.received) {
+    throw new Error(`Gift opened stage failed: ${JSON.stringify(openedState)}`);
+  }
+  await evaluate("document.querySelector('#giftPrimaryBtn').click()");
+  await wait(560);
+  await screenshot("14-gift-received");
+  const receivedState = await evaluate(`({
+    received: document.querySelector('#giftPanel').classList.contains('is-received'),
+    stampOpacity: parseFloat(getComputedStyle(document.querySelector('.gift-card-stamp')).opacity),
+    primary: document.querySelector('#giftPrimaryBtn').textContent,
+    toast: document.querySelector('#toast').textContent
+  })`);
+  if (!receivedState.received || receivedState.stampOpacity < .7
+    || receivedState.primary !== "下一份礼物 →" || !receivedState.toast.includes("拥抱兑换券")) {
+    throw new Error(`Gift receive failed: ${JSON.stringify(receivedState)}`);
+  }
+
+  const remainingGiftNames = ["好梦入场券", "幸运星一颗", "热可可续杯券", "雪夜许愿灯"];
+  for (const expectedName of remainingGiftNames) {
+    await evaluate("document.querySelector('#giftPrimaryBtn').click()");
+    await waitFor(`document.querySelector('#giftPanel').dataset.stage === 'wrapped' && document.querySelector('#giftTitle').textContent === '${expectedName}'`);
+    await wait(260);
+    await evaluate("document.querySelector('#giftBig').click()");
+    await waitFor("document.querySelector('#giftPanel').dataset.stage === 'opened'", 4000);
+    await wait(200);
+    await evaluate("document.querySelector('#giftPrimaryBtn').click()");
+    await wait(140);
+  }
+  await wait(520);
+  await screenshot("15-gift-all-opened");
+  const allGiftsState = await evaluate(`({
+    primary: document.querySelector('#giftPrimaryBtn').textContent,
+    action: document.querySelector('#giftPrimaryBtn').dataset.action,
+    lastTitle: document.querySelector('#giftTitle').textContent,
+    toast: document.querySelector('#toast').textContent
+  })`);
+  if (allGiftsState.action !== "back" || allGiftsState.primary !== "回到礼物堆"
+    || allGiftsState.lastTitle !== "雪夜许愿灯" || !allGiftsState.toast.includes("五份礼物全部收下")) {
+    throw new Error(`All gifts state failed: ${JSON.stringify(allGiftsState)}`);
+  }
+  await evaluate("document.querySelector('#giftPrimaryBtn').click()");
+  await wait(460);
+  const trayCompleteState = await evaluate(`({
+    modalOpen: document.querySelector('#giftModal').classList.contains('is-open'),
+    complete: document.querySelector('#giftMode').classList.contains('is-complete'),
+    progress: document.querySelector('#giftProgress').textContent,
+    openedTiles: document.querySelectorAll('.gift-tile.is-opened').length,
+    bannerOpacity: parseFloat(getComputedStyle(document.querySelector('#giftComplete')).opacity),
+    badgeDone: document.querySelector('#giftBadge').classList.contains('is-done'),
+    treeOpened: document.querySelectorAll('.object-gift.is-opened').length
+  })`);
+  if (trayCompleteState.modalOpen || !trayCompleteState.complete || trayCompleteState.progress !== "已拆开 5 / 5"
+    || trayCompleteState.openedTiles !== 5 || trayCompleteState.bannerOpacity < .9
+    || !trayCompleteState.badgeDone || trayCompleteState.treeOpened !== 5) {
+    throw new Error(`Gift complete state failed: ${JSON.stringify(trayCompleteState)}`);
+  }
+  await screenshot("15b-gift-tray-complete");
+
+  // 重温已拆开的礼物：直接展示礼券与收下印章
+  await evaluate("document.querySelector('.gift-tile[data-gift-tile=\"2\"]').click()");
+  await waitFor("document.querySelector('#giftModal').classList.contains('is-open')");
+  await wait(720);
+  const reopenState = await evaluate(`({
+    stage: document.querySelector('#giftPanel').dataset.stage,
+    title: document.querySelector('#giftTitle').textContent,
+    received: document.querySelector('#giftPanel').classList.contains('is-received'),
+    primary: document.querySelector('#giftPrimaryBtn').textContent
+  })`);
+  if (reopenState.stage !== "opened" || reopenState.title !== "幸运星一颗"
+    || !reopenState.received || reopenState.primary !== "回到礼物堆") {
+    throw new Error(`Gift reopen failed: ${JSON.stringify(reopenState)}`);
+  }
+  await screenshot("16-gift-reopen");
+  await evaluate("document.querySelector('#giftBackBtn').click()");
+  await wait(400);
+  await evaluate("document.querySelector('#exitGifts').click()");
+  await wait(520);
+  const giftExitState = await evaluate(`({
+    gifts: document.querySelector('#app').dataset.gifts,
+    modalOpen: document.querySelector('#giftModal').classList.contains('is-open'),
+    giftHidden: document.querySelector('#giftMode').getAttribute('aria-hidden')
+  })`);
+  if (giftExitState.gifts !== "false" || giftExitState.modalOpen || giftExitState.giftHidden !== "true") {
+    throw new Error(`Gift exit failed: ${JSON.stringify(giftExitState)}`);
+  }
+
+  // 树上的礼物盒也能直接点开
+  await waitFor("getComputedStyle(document.querySelector('.object-gift[data-gift=\"1\"]')).pointerEvents === 'auto'", 4000);
+  await evaluate("document.querySelector('.object-gift[data-gift=\"1\"]').click()");
+  await waitFor("document.querySelector('#giftModal').classList.contains('is-open')");
+  await wait(320);
+  const treeGiftState = await evaluate(`({
+    gifts: document.querySelector('#app').dataset.gifts,
+    title: document.querySelector('#giftTitle').textContent,
+    stage: document.querySelector('#giftPanel').dataset.stage
+  })`);
+  if (treeGiftState.gifts !== "true" || treeGiftState.title !== "好梦入场券" || treeGiftState.stage !== "opened") {
+    throw new Error(`Tree gift tap failed: ${JSON.stringify(treeGiftState)}`);
+  }
+  await screenshot("17-gift-from-tree");
+  await evaluate("document.querySelector('#giftClose').click()");
+  await wait(380);
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+  await wait(420);
+  const finalGiftCleanup = await evaluate(`({
+    gifts: document.querySelector('#app').dataset.gifts,
+    modalOpen: document.querySelector('#giftModal').classList.contains('is-open'),
+    giftHidden: document.querySelector('#giftMode').getAttribute('aria-hidden')
+  })`);
+  if (finalGiftCleanup.gifts !== "false" || finalGiftCleanup.modalOpen || finalGiftCleanup.giftHidden !== "true") {
+    throw new Error(`Gift keyboard cleanup failed: ${JSON.stringify(finalGiftCleanup)}`);
+  }
+  const giftFlowState = {
+    giftTrayState,
+    wrappedState,
+    openedState,
+    receivedState,
+    allGiftsState,
+    trayCompleteState,
+    reopenState,
+    giftExitState,
+    treeGiftState,
+    finalGiftCleanup
+  };
+
+  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState, transitionFrameSample, fireworkFrameSample, fireworkState, cleanupState, giftFlowState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {

@@ -28,7 +28,7 @@
   <meta itemprop="name" content="Magic Christmas · 把祝福送给你">
   <meta itemprop="description" content="轻触展开一片绿色记忆星系，把照片、礼物和圣诞祝福送给特别的 TA。">
   <meta itemprop="image" content="https://thc0314.github.io/magic-christmas-memory-tree/share-cover-green.jpg">
-  <link rel="stylesheet" href="styles.css?v=20261218p">
+  <link rel="stylesheet" href="styles.css?v=20261218q">
 </head>
 <body>
   <main id="app" data-phase="intro" data-expanded="false" data-greeting="false" data-dragging="false">
@@ -194,6 +194,7 @@
       <div class="gesture-guide" id="gestureGuide" aria-hidden="true">
         <span><b>↔</b> 拖动旋转</span>
         <span><b>⊙</b> 点击照片</span>
+        <span><b>❖</b> 拆开礼物</span>
         <span><b>✦</b> 许个愿望</span>
       </div>
 
@@ -201,6 +202,11 @@
         <button class="dock-button primary" id="expandBtn" type="button">
           <span class="dock-icon">⊕</span>
           <span id="expandBtnText">展开回忆</span>
+        </button>
+        <button class="dock-button" id="giftBtn" type="button">
+          <span class="dock-icon">❖</span>
+          <span>拆礼物</span>
+          <i class="dock-badge" id="giftBadge" aria-hidden="true">5</i>
         </button>
         <button class="dock-button" id="wishBtn" type="button">
           <span class="dock-icon">✦</span>
@@ -250,6 +256,22 @@
           <button class="exit-greeting" id="exitGreeting" type="button">✕ 回到圣诞树</button>
         </div>
       </section>
+
+      <!-- 树下礼物模式 -->
+      <section class="gift-mode" id="giftMode" aria-hidden="true" aria-label="圣诞礼物">
+        <div class="gift-mode-bg" aria-hidden="true"></div>
+        <header class="gift-mode-head">
+          <p class="gift-kicker">CHRISTMAS GIFTS · 树下的小惊喜</p>
+          <h2>为你藏了五份礼物</h2>
+          <p class="gift-lead">轻触任意一份，拆开今晚的小惊喜。</p>
+          <i class="gift-progress" id="giftProgress">已拆开 0 / 5</i>
+        </header>
+        <div class="gift-tray" id="giftTray" role="group" aria-label="五份礼物"></div>
+        <p class="gift-complete" id="giftComplete">✦ 五份礼物全部拆开 · 愿今晚的每个惊喜都成真 ✦</p>
+        <div class="gift-controls">
+          <button class="exit-gifts" id="exitGifts" type="button">✕ 回到圣诞树</button>
+        </div>
+      </section>
     </section>
 
     <!-- 独立于祝福层的书写弹层，避免微信内置浏览器错误合成 -->
@@ -293,6 +315,50 @@
       </section>
     </div>
 
+    <!-- 拆礼物弹层 -->
+    <div class="gift-modal" id="giftModal" aria-hidden="true">
+      <button class="gift-modal-backdrop" id="giftModalBackdrop" type="button" aria-label="返回礼物堆"></button>
+      <section class="gift-panel" id="giftPanel" data-stage="wrapped" role="dialog" aria-modal="true" aria-labelledby="giftTitle">
+        <button class="gift-close" id="giftClose" type="button" aria-label="返回礼物堆">×</button>
+        <div class="gift-stage">
+          <button class="gift-big" id="giftBig" type="button" aria-label="拆开礼物">
+            <span class="gift-big-halo" aria-hidden="true"></span>
+            <span class="gift-art" id="giftBigArt" aria-hidden="true">
+              <i class="gift-art-glow"></i>
+              <i class="gift-art-body"></i>
+              <i class="gift-art-lid"></i>
+              <i class="gift-art-ribbon"></i>
+              <i class="gift-art-bow"></i>
+              <i class="gift-art-star">✦</i>
+              <i class="gift-art-spark" style="--sx:-4.6em;--sy:-3.2em;--i:0">✦</i>
+              <i class="gift-art-spark" style="--sx:3.8em;--sy:-4.2em;--i:1">✧</i>
+              <i class="gift-art-spark" style="--sx:-1.4em;--sy:-5.4em;--i:2">✦</i>
+              <i class="gift-art-spark" style="--sx:5.2em;--sy:-.8em;--i:3">✦</i>
+              <i class="gift-art-spark" style="--sx:-5.4em;--sy:.4em;--i:4">✧</i>
+              <i class="gift-art-spark" style="--sx:2.2em;--sy:-2.4em;--i:5">✦</i>
+              <i class="gift-art-spark" style="--sx:-3em;--sy:-5em;--i:6">✧</i>
+              <i class="gift-art-spark" style="--sx:.6em;--sy:-3.6em;--i:7">✦</i>
+              <i class="gift-art-spark" style="--sx:4.4em;--sy:1em;--i:8">✧</i>
+              <i class="gift-art-spark" style="--sx:-1.6em;--sy:-1.8em;--i:9">✦</i>
+            </span>
+          </button>
+          <p class="gift-tap-hint" id="giftTapHint">轻触礼物，拆开看看</p>
+          <article class="gift-card" id="giftCard">
+            <span class="gift-card-stamp" aria-hidden="true">已收下</span>
+            <p class="gift-card-kicker" id="giftCardKicker">GIFT 01 · A WARM HUG</p>
+            <span class="gift-card-glyph" id="giftGlyph" aria-hidden="true">❥</span>
+            <h3 id="giftTitle">拥抱兑换券</h3>
+            <p class="gift-card-message" id="giftMessage"></p>
+            <p class="gift-card-no" id="giftCardNo"></p>
+          </article>
+        </div>
+        <div class="gift-actions" id="giftActions">
+          <button class="gift-primary" id="giftPrimaryBtn" type="button" data-action="unwrap">拆开礼物 ✦</button>
+          <button class="gift-secondary" id="giftBackBtn" type="button">返回礼物堆</button>
+        </div>
+      </section>
+    </div>
+
     <div class="about-sheet" id="aboutSheet" aria-hidden="true">
       <button class="sheet-backdrop" id="sheetBackdrop" type="button" aria-label="关闭玩法说明"></button>
       <section class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -304,14 +370,15 @@
           <div><b>02</b><span><strong>拖动舞台</strong>让星环绕中心旋转；点照片可放大阅读。</span></div>
           <div><b>03</b><span><strong>上传照片</strong>把属于你的瞬间也放进这棵树里。</span></div>
           <div><b>04</b><span><strong>许个愿望</strong>写下一封或多封愿望，由你点击“收下祝福”结束写信。</span></div>
+          <div><b>05</b><span><strong>拆开礼物</strong>点击底部“拆礼物”或树下的礼物盒，拆开五份虚拟礼物并收下礼券。</span></div>
         </div>
-        <p class="sheet-tip">键盘也能操作：<kbd>E</kbd> 展开，<kbd>W</kbd> 许愿，<kbd>Esc</kbd> 返回。</p>
+        <p class="sheet-tip">键盘也能操作：<kbd>E</kbd> 展开，<kbd>G</kbd> 拆礼物，<kbd>W</kbd> 许愿，<kbd>Esc</kbd> 返回。</p>
       </section>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script src="app.js?v=20261218p" defer></script>
+  <script src="app.js?v=20261218q" defer></script>
 </body>
 </html>

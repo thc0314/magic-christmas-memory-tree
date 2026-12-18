@@ -32,6 +32,23 @@
   const treeCtx = treeCanvas.getContext("2d");
   const fireworksCtx = fireworksCanvas.getContext("2d");
   const objectsLayer = $("#objectsLayer");
+  const giftBtn = $("#giftBtn");
+  const giftBadge = $("#giftBadge");
+  const giftMode = $("#giftMode");
+  const giftTray = $("#giftTray");
+  const giftProgress = $("#giftProgress");
+  const giftModal = $("#giftModal");
+  const giftPanel = $("#giftPanel");
+  const giftBig = $("#giftBig");
+  const giftBigArt = $("#giftBigArt");
+  const giftCardKicker = $("#giftCardKicker");
+  const giftGlyph = $("#giftGlyph");
+  const giftTitle = $("#giftTitle");
+  const giftMessage = $("#giftMessage");
+  const giftCardNo = $("#giftCardNo");
+  const giftActions = $("#giftActions");
+  const giftPrimaryBtn = $("#giftPrimaryBtn");
+  const giftBackBtn = $("#giftBackBtn");
   const treeHit = $("#treeHit");
   const modeName = $("#modeName");
   const expansionRange = $("#expansionRange");
@@ -123,6 +140,60 @@
     }
   ];
 
+  // 树下五份虚拟礼物：颜色与树上的五个礼物盒一一对应。
+  const gifts = [
+    {
+      title: "A Warm Hug",
+      name: "拥抱兑换券",
+      glyph: "❥",
+      message: "凭这张券，可以随时兑换一个用力的拥抱。不限次数，永久有效，而且永远不用排队。",
+      note: "No. 01 / 05 · 永久有效",
+      colors: ["#edb399", "#a75850"],
+      unwrapped: false,
+      received: false
+    },
+    {
+      title: "Sweet Dreams",
+      name: "好梦入场券",
+      glyph: "☾",
+      message: "今晚的梦由星光包场：把烦恼留在门外，一觉睡到自然醒，醒来就收到好消息。",
+      note: "No. 02 / 05 · 今晚生效",
+      colors: ["#9edbcf", "#3b9286"],
+      unwrapped: false,
+      received: false
+    },
+    {
+      title: "Lucky Star",
+      name: "幸运星一颗",
+      glyph: "✦",
+      message: "把它放进口袋。从此你赶的每个红灯都会刚好变绿，想吃的那份甜品刚好剩下最后一份。",
+      note: "No. 03 / 05 · 随身携带",
+      colors: ["#f2d08d", "#b97c35"],
+      unwrapped: false,
+      received: false
+    },
+    {
+      title: "Warm Cocoa",
+      name: "热可可续杯券",
+      glyph: "♨",
+      message: "冬天很长，但你的热可可永远有人替你续杯：棉花糖管够，第一口永远最烫、最甜。",
+      note: "No. 04 / 05 · 整个冬天",
+      colors: ["#f1a3a0", "#bb4f59"],
+      unwrapped: false,
+      received: false
+    },
+    {
+      title: "Little Wish",
+      name: "雪夜许愿灯",
+      glyph: "✧",
+      message: "把还没说出口的小心愿交给它，今晚的雪会替你，把愿望轻轻送上天。",
+      note: "No. 05 / 05 · 今夜点亮",
+      colors: ["#c7e8dc", "#55a391"],
+      unwrapped: false,
+      received: false
+    }
+  ];
+
   const state = {
     phase: "intro",
     introStep: 0,
@@ -138,6 +209,10 @@
     wish: 0,
     wishSelectedCard: null,
     wishComposerOpen: false,
+    giftOpen: false,
+    giftModalOpen: false,
+    giftIndex: 0,
+    giftStage: "wrapped",
     memory: 0,
     modalOpen: false,
     sheetOpen: false,
@@ -486,6 +561,17 @@
       const caption = document.createElement("span");
       caption.textContent = memories[object.memoryIndex].title;
       element.append(image, caption);
+    } else if (object.kind === "gift") {
+      element = document.createElement("button");
+      element.type = "button";
+      element.className = "world-object object-gift";
+      element.dataset.gift = String(object.giftIndex);
+      element.setAttribute("aria-label", `拆开礼物 ${object.giftIndex + 1}：${gifts[object.giftIndex].name}`);
+      const gift = document.createElement("span");
+      gift.className = "gift-box";
+      gift.style.setProperty("--gift-a", object.giftColors[0]);
+      gift.style.setProperty("--gift-b", object.giftColors[1]);
+      element.appendChild(gift);
     } else {
       element = document.createElement("div");
       element.className = `world-object object-${object.kind}`;
@@ -496,12 +582,6 @@
         element.style.setProperty("--ball-a", palette[0]);
         element.style.setProperty("--ball-b", palette[1]);
         element.style.setProperty("--ball-c", palette[2]);
-      } else if (object.kind === "gift") {
-        const gift = document.createElement("span");
-        gift.className = "gift-box";
-        gift.style.setProperty("--gift-a", object.giftColors[0]);
-        gift.style.setProperty("--gift-b", object.giftColors[1]);
-        element.appendChild(gift);
       } else {
         element.textContent = object.glyph;
       }
@@ -589,14 +669,11 @@
     const giftPositions = [
       [-118, 157, -4], [116, 164, 5], [-52, 193, 2], [63, 181, -3], [4, 213, 3]
     ];
-    const giftColors = [
-      ["#edb399", "#a75850"], ["#9edbcf", "#3b9286"], ["#f2d08d", "#b97c35"],
-      ["#f1a3a0", "#bb4f59"], ["#c7e8dc", "#55a391"]
-    ];
     giftPositions.forEach((position, index) => {
       addWorldObject({
         kind: "gift",
-        giftColors: giftColors[index],
+        giftIndex: index,
+        giftColors: gifts[index].colors,
         compact: { x: position[0], y: position[1], scale: .7 + index * .035, rot: position[2] },
         orbit: {
           phase: index * 1.29 + .45,
@@ -729,11 +806,10 @@
       object.element.style.zIndex = String(500 + Math.round(depth * 100));
 
       if (object.element.matches("button")) {
-        const photosInteractive = progress > .72 && !state.greeting;
-        const hiddenFromAssistive = !photosInteractive;
-        object.element.style.pointerEvents = photosInteractive ? "auto" : "none";
-        object.element.tabIndex = hiddenFromAssistive ? -1 : 0;
-        object.element.setAttribute("aria-hidden", hiddenFromAssistive ? "true" : "false");
+        const interactive = progress > .72 && !state.greeting && !state.giftOpen;
+        object.element.style.pointerEvents = interactive ? "auto" : "none";
+        object.element.tabIndex = interactive ? 0 : -1;
+        object.element.setAttribute("aria-hidden", interactive ? "false" : "true");
       }
     }
   }
@@ -932,6 +1008,15 @@
       tone(987.77, .08, .52, .022);
     } else if (kind === "wish") {
       [293.66, 440, 587.33, 880].forEach((frequency, index) => tone(frequency, index * .11, .9, .032));
+    } else if (kind === "unwrap") {
+      // 纸盒轻轻晃动的三下闷响，随后“啵”地打开。
+      [196, 233.08, 196].forEach((frequency, index) => tone(frequency, index * .13, .11, .04, "triangle"));
+      tone(783.99, .4, .16, .035, "triangle");
+      tone(1046.5, .46, .34, .03, "triangle");
+    } else if (kind === "gift") {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((frequency, index) => {
+        tone(frequency, index * .07, .8, .03, "triangle");
+      });
     }
   }
 
@@ -1375,6 +1460,249 @@
     updateWishCardAccess();
   }
 
+  // ————— 拆礼物模式 —————
+  const giftTimers = new Set();
+  const giftTiles = [];
+
+  function scheduleGiftTask(callback, delay) {
+    const timer = window.setTimeout(() => {
+      giftTimers.delete(timer);
+      callback();
+    }, delay);
+    giftTimers.add(timer);
+    return timer;
+  }
+
+  function clearGiftTasks() {
+    for (const timer of giftTimers) window.clearTimeout(timer);
+    giftTimers.clear();
+  }
+
+  function openedGiftCount() {
+    return gifts.filter(gift => gift.unwrapped).length;
+  }
+
+  function nextUnwrappedIndex(fromIndex) {
+    for (let offset = 1; offset < gifts.length; offset += 1) {
+      const index = (fromIndex + offset) % gifts.length;
+      if (!gifts[index].unwrapped) return index;
+    }
+    return -1;
+  }
+
+  function buildGiftTray() {
+    const fragment = document.createDocumentFragment();
+    gifts.forEach((gift, index) => {
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "gift-tile";
+      tile.dataset.giftTile = String(index);
+      tile.style.setProperty("--gift-a", gift.colors[0]);
+      tile.style.setProperty("--gift-b", gift.colors[1]);
+      tile.innerHTML = `
+        <span class="gift-art" aria-hidden="true">
+          <i class="gift-art-glow"></i>
+          <i class="gift-art-body"></i>
+          <i class="gift-art-lid"></i>
+          <i class="gift-art-ribbon"></i>
+          <i class="gift-art-bow"></i>
+          <i class="gift-art-star">✦</i>
+        </span>
+        <b class="gift-tile-no">GIFT ${String(index + 1).padStart(2, "0")}</b>
+        <span class="gift-tile-state">轻触拆开</span>`;
+      fragment.appendChild(tile);
+      giftTiles.push(tile);
+    });
+    giftTray.appendChild(fragment);
+  }
+
+  function renderGiftTray() {
+    const opened = openedGiftCount();
+    giftProgress.textContent = `已拆开 ${opened} / ${gifts.length}`;
+    giftMode.classList.toggle("is-complete", opened === gifts.length);
+    for (const tile of giftTiles) {
+      const index = Number(tile.dataset.giftTile);
+      const gift = gifts[index];
+      const isOpened = !!gift.unwrapped;
+      tile.classList.toggle("is-opened", isOpened);
+      tile.querySelector(".gift-art").classList.toggle("is-open", isOpened);
+      tile.querySelector(".gift-tile-state").textContent = isOpened ? "已拆开 · 点击重温" : "轻触拆开";
+      tile.setAttribute("aria-label", `礼物 ${index + 1}：${gift.name}，${isOpened ? "已拆开，点击重温" : "尚未拆开，点击拆开"}`);
+    }
+    const remaining = gifts.length - opened;
+    giftBadge.textContent = remaining > 0 ? String(remaining) : "✓";
+    giftBadge.classList.toggle("is-done", remaining === 0);
+    giftBtn.setAttribute("aria-label", remaining > 0 ? `拆礼物，还有 ${remaining} 份未拆开` : "拆礼物，已全部拆开");
+  }
+
+  function syncGiftTreeObjects() {
+    for (const object of worldObjects) {
+      if (object.kind !== "gift" || !object.element) continue;
+      const gift = gifts[object.giftIndex];
+      object.element.classList.toggle("is-opened", !!gift.unwrapped);
+      object.element.setAttribute("aria-label", gift.unwrapped
+        ? `礼物 ${object.giftIndex + 1}：${gift.name}，已拆开，点击重温`
+        : `拆开礼物 ${object.giftIndex + 1}：${gift.name}`);
+    }
+  }
+
+  function openGiftMode() {
+    if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen) return false;
+    state.giftOpen = true;
+    app.dataset.gifts = "true";
+    giftMode.setAttribute("aria-hidden", "false");
+    renderGiftTray();
+    positionWorldObjects(performance.now() / 1000);
+    playChime("memory");
+    window.setTimeout(() => {
+      if (!state.giftOpen || state.giftModalOpen) return;
+      const tile = giftTiles.find(item => !gifts[Number(item.dataset.giftTile)].unwrapped) || giftTiles[0];
+      if (tile) tile.focus({ preventScroll: true });
+    }, 160);
+    return true;
+  }
+
+  function closeGiftMode() {
+    if (!state.giftOpen) return;
+    closeGiftModal(false);
+    state.giftOpen = false;
+    app.dataset.gifts = "false";
+    giftMode.setAttribute("aria-hidden", "true");
+    positionWorldObjects(performance.now() / 1000);
+    resumeSceneLoop();
+    playChime("fold");
+    window.setTimeout(() => giftBtn.focus({ preventScroll: true }), 100);
+  }
+
+  function renderGiftPanel() {
+    const index = state.giftIndex;
+    const gift = gifts[index];
+    const stage = state.giftStage;
+    giftPanel.dataset.stage = stage;
+    giftPanel.classList.toggle("is-received", stage === "opened" && !!gift.received);
+    giftBigArt.classList.toggle("is-open", stage === "opened");
+    giftBigArt.style.setProperty("--gift-a", gift.colors[0]);
+    giftBigArt.style.setProperty("--gift-b", gift.colors[1]);
+    giftBig.disabled = stage !== "wrapped";
+    giftBig.setAttribute("aria-label", stage === "wrapped"
+      ? `拆开礼物 ${index + 1}：${gift.name}`
+      : `礼物 ${index + 1}：${gift.name}`);
+    giftCardKicker.textContent = `GIFT ${String(index + 1).padStart(2, "0")} · ${gift.title.toUpperCase()}`;
+    giftGlyph.textContent = gift.glyph;
+    giftTitle.textContent = gift.name;
+    giftMessage.textContent = gift.message;
+    giftCardNo.textContent = gift.note;
+    giftActions.classList.toggle("is-busy", stage === "unwrapping");
+    giftBackBtn.textContent = "返回礼物堆";
+    if (stage === "wrapped") {
+      giftPrimaryBtn.textContent = "拆开礼物 ✦";
+      giftPrimaryBtn.dataset.action = "unwrap";
+    } else if (stage === "unwrapping") {
+      giftPrimaryBtn.textContent = "正在拆开…";
+      giftPrimaryBtn.dataset.action = "none";
+    } else if (!gift.received) {
+      giftPrimaryBtn.textContent = "收下礼物 ✦";
+      giftPrimaryBtn.dataset.action = "receive";
+    } else if (nextUnwrappedIndex(index) >= 0) {
+      giftPrimaryBtn.textContent = "下一份礼物 →";
+      giftPrimaryBtn.dataset.action = "next";
+    } else {
+      giftPrimaryBtn.textContent = "回到礼物堆";
+      giftPrimaryBtn.dataset.action = "back";
+    }
+  }
+
+  function openGift(index) {
+    if (!state.giftOpen) return;
+    clearGiftTasks();
+    state.giftIndex = (index + gifts.length) % gifts.length;
+    state.giftStage = gifts[state.giftIndex].unwrapped ? "opened" : "wrapped";
+    state.giftModalOpen = true;
+    app.dataset.giftModal = "true";
+    renderGiftPanel();
+    giftModal.classList.add("is-open");
+    giftModal.setAttribute("aria-hidden", "false");
+    window.setTimeout(() => {
+      if (!state.giftModalOpen) return;
+      const target = state.giftStage === "wrapped" ? giftBig : giftPrimaryBtn;
+      if (target && !target.disabled) target.focus({ preventScroll: true });
+    }, 140);
+  }
+
+  function closeGiftModal(restoreFocus = true) {
+    if (!state.giftModalOpen) return;
+    clearGiftTasks();
+    state.giftModalOpen = false;
+    state.giftStage = "wrapped";
+    delete app.dataset.giftModal;
+    giftModal.classList.remove("is-open");
+    giftModal.setAttribute("aria-hidden", "true");
+    if (state.giftOpen) {
+      renderGiftTray();
+      if (restoreFocus) {
+        const tile = giftTiles[state.giftIndex];
+        if (tile) window.setTimeout(() => tile.focus({ preventScroll: true }), 90);
+      }
+    }
+  }
+
+  function startGiftUnwrap() {
+    if (!state.giftModalOpen || state.giftStage !== "wrapped") return;
+    state.giftStage = "unwrapping";
+    renderGiftPanel();
+    playChime("unwrap");
+    scheduleGiftTask(finishGiftUnwrap, reducedMotion ? 160 : 1240);
+  }
+
+  function finishGiftUnwrap() {
+    if (!state.giftModalOpen) return;
+    const gift = gifts[state.giftIndex];
+    gift.unwrapped = true;
+    state.giftStage = "opened";
+    renderGiftPanel();
+    syncGiftTreeObjects();
+    renderGiftTray();
+    playChime("gift");
+    scheduleGiftTask(() => {
+      if (state.giftModalOpen && state.giftStage === "opened") giftPrimaryBtn.focus({ preventScroll: true });
+    }, 70);
+  }
+
+  function receiveGift() {
+    if (!state.giftModalOpen || state.giftStage !== "opened") return;
+    const gift = gifts[state.giftIndex];
+    if (!gift.unwrapped) return;
+    gift.received = true;
+    renderGiftPanel();
+    renderGiftTray();
+    playChime("memory");
+    const opened = openedGiftCount();
+    showToast(opened === gifts.length
+      ? "五份礼物全部收下啦 ✦"
+      : `已收下「${gift.name}」· ${opened} / ${gifts.length}`, 2000);
+  }
+
+  function handleGiftPrimary() {
+    const action = giftPrimaryBtn.dataset.action;
+    if (action === "unwrap") {
+      startGiftUnwrap();
+    } else if (action === "receive") {
+      receiveGift();
+    } else if (action === "next") {
+      const next = nextUnwrappedIndex(state.giftIndex);
+      if (next >= 0) openGift(next);
+      else closeGiftModal();
+    } else if (action === "back") {
+      closeGiftModal();
+    }
+  }
+
+  function openGiftFromTree(index) {
+    if (state.phase !== "magic" || state.greeting) return;
+    if (!state.giftOpen && !openGiftMode()) return;
+    openGift(index);
+  }
+
   // ————— 玩法说明与上传 —————
   function openSheet() {
     state.sheetOpen = true;
@@ -1431,7 +1759,7 @@
     const interactiveSelector = "button, input, [role='button'], .tree-hit, .memory-card, .greeting-mode, .memory-modal, .about-sheet";
 
     magicStage.addEventListener("pointerdown", event => {
-      if (state.phase !== "magic" || state.greeting || state.modalOpen) return;
+      if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen) return;
       if (event.target.closest(interactiveSelector)) return;
       pointerId = event.pointerId;
       startX = lastX = event.clientX;
@@ -1489,6 +1817,18 @@
     $("#wishBtn").addEventListener("click", openGreeting);
     $("#exitGreeting").addEventListener("click", closeGreeting);
     finishWishBtn.addEventListener("click", startWishMerge);
+
+    giftBtn.addEventListener("click", () => openGiftMode());
+    $("#exitGifts").addEventListener("click", closeGiftMode);
+    giftTray.addEventListener("click", event => {
+      const tile = event.target.closest(".gift-tile");
+      if (tile) openGift(Number(tile.dataset.giftTile));
+    });
+    giftBig.addEventListener("click", startGiftUnwrap);
+    giftPrimaryBtn.addEventListener("click", handleGiftPrimary);
+    giftBackBtn.addEventListener("click", () => closeGiftModal());
+    $("#giftClose").addEventListener("click", () => closeGiftModal());
+    $("#giftModalBackdrop").addEventListener("click", () => closeGiftModal());
     wishForm.addEventListener("submit", event => {
       event.preventDefault();
       submitWishForm();
@@ -1512,8 +1852,12 @@
 
     objectsLayer.addEventListener("click", event => {
       const card = event.target.closest("[data-memory]");
-      if (!card) return;
-      openMemory(Number(card.dataset.memory));
+      if (card) {
+        openMemory(Number(card.dataset.memory));
+        return;
+      }
+      const giftBox = event.target.closest("[data-gift]");
+      if (giftBox) openGiftFromTree(Number(giftBox.dataset.gift));
     });
 
     $("#modalClose").addEventListener("click", closeMemory);
@@ -1567,6 +1911,8 @@
       const typing = tag === "INPUT" || tag === "TEXTAREA";
       if (event.key === "Escape") {
         if (state.modalOpen) closeMemory();
+        else if (state.giftModalOpen) closeGiftModal();
+        else if (state.giftOpen) closeGiftMode();
         else if (state.sheetOpen) closeSheet();
         else if (state.wishComposerOpen) closeWishComposer();
         else if (state.greeting) closeGreeting();
@@ -1591,9 +1937,11 @@
         }
       }
       if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (state.phase === "magic" && !state.sheetOpen && !state.greeting) {
+      if (state.phase === "magic" && !state.sheetOpen && !state.greeting && !state.giftOpen) {
         if (event.key.toLowerCase() === "e") {
           setExpansionTarget(state.target > .5 ? 0 : 1, { announce: true });
+        } else if (event.key.toLowerCase() === "g") {
+          openGiftMode();
         } else if (event.key.toLowerCase() === "w") {
           openGreeting();
         }
@@ -1952,7 +2300,8 @@
 
     const staticFinalScene = state.phase === "magic"
       && (greetingMode.classList.contains("is-merging") || greetingMode.classList.contains("is-final-wish"));
-    if (staticFinalScene) {
+    // 礼物层是不透明的整屏界面：打开时暂停舞台主循环，只保留轻量 CSS 动画，手机端更省电也更流畅。
+    if (staticFinalScene || state.giftOpen) {
       sceneLoopRunning = false;
       return;
     }
@@ -1969,6 +2318,9 @@
     fitFireworksCanvas();
     buildDistantSnow();
     buildWorldObjects();
+    buildGiftTray();
+    syncGiftTreeObjects();
+    renderGiftTray();
     setupDraggableCards();
     setupStageDrag();
     bindEvents();
