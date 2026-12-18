@@ -326,6 +326,10 @@ try {
     kickerTop: document.querySelector('.greeting-kicker').getBoundingClientRect().top,
     subtextSize: parseFloat(getComputedStyle(document.querySelector('#wishSubtext')).fontSize),
     blessingSize: parseFloat(getComputedStyle(document.querySelector('#wishText')).fontSize),
+    subtextShadow: getComputedStyle(document.querySelector('#wishSubtext')).textShadow,
+    blessingShadow: getComputedStyle(document.querySelector('#wishText')).textShadow,
+    haloBackdrop: getComputedStyle(document.querySelector('.greeting-halo')).backdropFilter,
+    copyFilter: getComputedStyle(document.querySelector('.greeting-copy')).filter,
     overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight
   })`);
   if (finalState.greeting !== "true" || !finalState.finalWish
@@ -333,6 +337,8 @@ try {
     || finalState.composerDisplay !== "none" || !finalState.finishDisabled
     || !(finalState.subtextTop < finalState.blessingTop && finalState.blessingTop < finalState.kickerTop)
     || !(finalState.subtextSize > finalState.blessingSize * 1.5)
+    || finalState.subtextShadow !== "none" || finalState.blessingShadow !== "none"
+    || finalState.haloBackdrop !== "none" || finalState.copyFilter !== "none"
     || finalState.overflow) {
     throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
   }
