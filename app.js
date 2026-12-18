@@ -747,6 +747,54 @@
   }
 
   let audioContext = null;
+  let musicGain = null;
+  let musicTimer = 0;
+  let musicRunning = false;
+  let musicEpoch = 0;
+  let musicLoop = 0;
+  let musicIndex = 0;
+
+  const MUSIC_BPM = 104;
+  const MUSIC_BEAT = 60 / MUSIC_BPM;
+  const MUSIC_LOOP_BEATS = 64;
+  // Music-box arrangement of "Jingle Bells" (traditional, public domain): melody one
+  // octave up for a celesta sparkle, plus a soft bass and arpeggio per bar.
+  const MUSIC_MELODY = [
+    [76, 1], [76, 1], [76, 2],
+    [76, 1], [76, 1], [76, 2],
+    [76, 1], [79, 1], [72, 1], [74, 1],
+    [76, 4],
+    [77, 1], [77, 1], [77, 1], [77, 1],
+    [77, 1], [76, 1], [76, 1], [76, 1],
+    [76, 1], [74, 1], [74, 1], [76, 1],
+    [74, 2], [79, 2],
+    [76, 1], [76, 1], [76, 2],
+    [76, 1], [76, 1], [76, 2],
+    [76, 1], [79, 1], [72, 1], [74, 1],
+    [76, 4],
+    [77, 1], [77, 1], [77, 1], [77, 1],
+    [77, 1], [76, 1], [76, 1], [76, 1],
+    [79, 1], [79, 1], [77, 1], [74, 1],
+    [72, 4]
+  ];
+  const MUSIC_EVENTS = (() => {
+    const events = [];
+    let beat = 0;
+    for (const [midi, length] of MUSIC_MELODY) {
+      events.push({ beat, midi, dur: Math.min(2.4, Math.max(.9, length * MUSIC_BEAT * 1.8)), vol: .034 });
+      beat += length;
+    }
+    const chords = [48, 48, 48, 48, 53, 48, 55, 55, 48, 48, 48, 48, 53, 48, 55, 48];
+    chords.forEach((root, bar) => {
+      const barBeat = bar * 4;
+      events.push({ beat: barBeat, midi: root, dur: 2.3, vol: .024 });
+      events.push({ beat: barBeat + 2, midi: root + 7, dur: 1.7, vol: .011 });
+      events.push({ beat: barBeat + 1, midi: root + 12, dur: .9, vol: .008 });
+      events.push({ beat: barBeat + 3, midi: root + 19, dur: .9, vol: .006 });
+    });
+    events.sort((a, b) => a.beat - b.beat);
+    return events;
+  })();
 
   function ensureAudio() {
     if (!state.sound) return null;
@@ -757,6 +805,73 @@
     }
     if (audioContext.state === "suspended") audioContext.resume();
     return audioContext;
+  }
+
+  function musicNote(midi, when, duration, volume) {
+    if (!audioContext || !musicGain) return;
+    const frequency = 440 * Math.pow(2, (midi - 69) / 12);
+    for (const [ratio, amp] of [[1, 1], [2, .22], [3.01, .06]]) {
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency * ratio, when);
+      gain.gain.setValueAtTime(.0001, when);
+      gain.gain.exponentialRampToValueAtTime(volume * amp, when + .014);
+      gain.gain.exponentialRampToValueAtTime(.0001, when + duration);
+      oscillator.connect(gain);
+      gain.connect(musicGain);
+      oscillator.start(when);
+      oscillator.stop(when + duration + .05);
+    }
+  }
+
+  function scheduleMusic() {
+    if (!musicRunning || !audioContext || !state.sound) return;
+    const horizon = audioContext.currentTime + .7;
+    let guard = 0;
+    while (guard++ < 24) {
+      const event = MUSIC_EVENTS[musicIndex];
+      const when = musicEpoch + (musicLoop * MUSIC_LOOP_BEATS + event.beat) * MUSIC_BEAT;
+      if (when > horizon) break;
+      if (when > audioContext.currentTime - .05) musicNote(event.midi, when, event.dur, event.vol);
+      musicIndex++;
+      if (musicIndex >= MUSIC_EVENTS.length) {
+        musicIndex = 0;
+        musicLoop++;
+      }
+    }
+  }
+
+  function startMusic() {
+    if (!state.sound || musicRunning) return;
+    const audio = ensureAudio();
+    if (!audio) return;
+    if (!musicGain) {
+      musicGain = audio.createGain();
+      musicGain.connect(audio.destination);
+    }
+    const now = audio.currentTime;
+    musicGain.gain.cancelScheduledValues(now);
+    musicGain.gain.setValueAtTime(.85, now);
+    musicRunning = true;
+    musicEpoch = now + .25;
+    musicLoop = 0;
+    musicIndex = 0;
+    scheduleMusic();
+    musicTimer = window.setInterval(scheduleMusic, 90);
+  }
+
+  function stopMusic() {
+    musicRunning = false;
+    if (musicTimer) {
+      window.clearInterval(musicTimer);
+      musicTimer = 0;
+    }
+    if (musicGain && audioContext) {
+      const now = audioContext.currentTime;
+      musicGain.gain.cancelScheduledValues(now);
+      musicGain.gain.setTargetAtTime(0, now, .08);
+    }
   }
 
   function tone(frequency, start, duration, volume = .035, type = "sine") {
@@ -816,6 +931,7 @@
     intro.setAttribute("aria-hidden", "true");
     updateModeUI();
     playChime("open");
+    startMusic();
     window.setTimeout(() => {
       treeHit.focus({ preventScroll: true });
       showToast("轻触圣诞树，让回忆沿星轨展开", 3300);
@@ -1244,7 +1360,23 @@
       state.sound = !state.sound;
       soundBtn.setAttribute("aria-pressed", String(state.sound));
       soundBtn.querySelector("span").textContent = state.sound ? "声音" : "静音";
-      if (state.sound) playChime("memory");
+      if (state.sound) {
+        ensureAudio();
+        playChime("memory");
+        startMusic();
+      } else {
+        stopMusic();
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        stopMusic();
+        if (audioContext && audioContext.state === "running") audioContext.suspend();
+      } else if (state.sound && state.phase === "magic") {
+        if (audioContext && audioContext.state === "suspended") audioContext.resume();
+        startMusic();
+      }
     });
 
     window.addEventListener("resize", () => {
