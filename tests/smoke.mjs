@@ -111,6 +111,18 @@ try {
   await evaluate("document.querySelector('#openBtn').click()");
   await wait(1500);
   await waitFor("document.querySelector('#app').dataset.phase === 'magic'");
+  const tapState = await evaluate(`(() => {
+    const tree = document.querySelector('#treeHit');
+    const button = document.querySelector('#expandBtn');
+    return {
+      treeOutline: getComputedStyle(tree).outlineStyle,
+      buttonOutline: getComputedStyle(button).outlineStyle,
+      tapHighlight: getComputedStyle(tree).webkitTapHighlightColor
+    };
+  })()`);
+  if (tapState.treeOutline !== "none" || tapState.buttonOutline !== "none") {
+    throw new Error(`Mobile focus outline leaked: ${JSON.stringify(tapState)}`);
+  }
   await screenshot("02-tree");
 
   await evaluate("document.querySelector('#treeHit').click()");
@@ -206,7 +218,7 @@ try {
     || finalState.composerDisplay !== "none" || finalState.overflow) {
     throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
   }
-  console.log(`state: ${JSON.stringify({ expandedState, uploadState, composerState, finalState })}`);
+  console.log(`state: ${JSON.stringify({ tapState, expandedState, uploadState, composerState, finalState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {

@@ -21,7 +21,15 @@
 }
 
 * { box-sizing: border-box; }
-html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #021613; }
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #021613;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
 body {
   color: var(--white);
   font-family: var(--sans);
@@ -29,11 +37,21 @@ body {
   user-select: none;
   -webkit-user-select: none;
 }
-button, input { color: inherit; font: inherit; }
-button { border: 0; }
+button, input, textarea { color: inherit; font: inherit; -webkit-tap-highlight-color: transparent; }
+button {
+  border: 0;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
+}
+button::-moz-focus-inner { border: 0; padding: 0; }
 button:focus-visible, input:focus-visible {
   outline: 2px solid var(--gold-bright);
   outline-offset: 4px;
+}
+button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focus:not(:focus-visible) {
+  outline: none;
 }
 [hidden] { display: none !important; }
 
@@ -416,6 +434,8 @@ button:focus-visible, input:focus-visible {
   background: transparent;
   transform: translate(-50%, -50%);
   cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
   transition: opacity .35s ease, visibility 0s;
 }
 .tree-hit::after {
@@ -1063,6 +1083,18 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   .wish-card:nth-child(3), .wish-card:nth-child(7) { display: none; }
   .wish-page-hint { top: 76px; }
   .greeting-mode.is-final-wish .greeting-copy h2 { font-size: 30px; }
+}
+
+@media (hover: none), (pointer: coarse) {
+  button:focus,
+  button:focus-visible,
+  input:focus,
+  input:focus-visible,
+  [role="button"]:focus,
+  .tree-hit:focus,
+  .tree-hit:focus-visible {
+    outline: 0 !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
