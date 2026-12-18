@@ -27,8 +27,10 @@
   const magicStage = $("#magicStage");
   const starCanvas = $("#starCanvas");
   const treeCanvas = $("#treeCanvas");
+  const fireworksCanvas = $("#fireworksCanvas");
   const starCtx = starCanvas.getContext("2d");
   const treeCtx = treeCanvas.getContext("2d");
+  const fireworksCtx = fireworksCanvas.getContext("2d");
   const objectsLayer = $("#objectsLayer");
   const treeHit = $("#treeHit");
   const modeName = $("#modeName");
@@ -1121,7 +1123,16 @@
   function resetWishFlow() {
     clearWishTasks();
     closeWishComposer(false);
-    greetingMode.classList.remove("is-wish-page", "is-writing", "is-merging", "is-final-wish");
+    greetingMode.classList.remove(
+      "is-wish-page",
+      "is-writing",
+      "is-merging",
+      "is-final-wish",
+      "is-forming-light",
+      "is-light-launching",
+      "is-fireworks"
+    );
+    clearFireworks();
     for (const card of wishCards) {
       card.classList.remove("is-selected", "has-written-wish");
       card.dataset.suppressClick = "false";
@@ -1222,6 +1233,20 @@
     window.setTimeout(() => wishInput.focus({ preventScroll: true }), 120);
   }
 
+  function startWishLightSequence() {
+    if (!greetingMode.classList.contains("is-final-wish")
+      || greetingMode.classList.contains("is-merging")) return;
+    greetingMode.classList.add("is-forming-light");
+    scheduleWishTask(() => {
+      greetingMode.classList.add("is-light-launching");
+    }, reducedMotion ? 30 : 1080);
+    scheduleWishTask(() => {
+      greetingMode.classList.remove("is-light-launching");
+      greetingMode.classList.add("is-fireworks");
+      launchFinalFireworks();
+    }, reducedMotion ? 60 : 2260);
+  }
+
   function startWishMerge() {
     if (!canFinishWishes()
       || greetingMode.classList.contains("is-merging")
@@ -1255,6 +1280,7 @@
       wishIndex.textContent = "✦";
       updateWishProgress();
       playChime("expand");
+      scheduleWishTask(startWishLightSequence, reducedMotion ? 80 : 1800);
     }, reducedMotion ? 90 : 1460);
   }
 
@@ -1527,6 +1553,7 @@
     window.addEventListener("resize", () => {
       fitCanvas(starCanvas, starCtx);
       fitCanvas(treeCanvas, treeCtx);
+      fitCanvas(fireworksCanvas, fireworksCtx);
       syncComposerViewport();
     });
     if (window.visualViewport) {
@@ -1578,6 +1605,125 @@
   }
 
   // ————— 主循环 —————
+  const fireworksState = {
+    particles: [],
+    flashes: [],
+    active: false
+  };
+  const fireworkPalettes = [
+    ["255,225,145", "255,197,91", "255,245,212"],
+    ["126,244,191", "207,255,228", "60,192,139"],
+    ["255,154,135", "255,225,159", "255,248,225"]
+  ];
+
+  function addFireworkBurst(x, y, count, speed, palette, life = 1.45) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = (i / count) * TAU + (random() - .5) * .16;
+      const ring = i % 4 === 0 ? .46 : .72 + random() * .42;
+      const velocity = speed * ring * (.88 + random() * .2);
+      fireworksState.particles.push({
+        x,
+        y,
+        previousX: x,
+        previousY: y,
+        vx: Math.cos(angle) * velocity,
+        vy: Math.sin(angle) * velocity,
+        gravity: 30 + random() * 24,
+        drag: .978 + random() * .012,
+        size: 1 + random() * 2.1,
+        life: 0,
+        maxLife: life * (.72 + random() * .48),
+        color: palette[Math.floor(random() * palette.length)],
+        twinkle: 4 + random() * 8,
+        phase: random() * TAU
+      });
+    }
+    fireworksState.flashes.push({ x, y, life: 0, maxLife: .34, radius: speed * .52 });
+  }
+
+  function launchFinalFireworks() {
+    const width = view.width;
+    const height = view.height;
+    const apexX = width * .5;
+    const apexY = height * .23;
+    fireworksState.particles.length = 0;
+    fireworksState.flashes.length = 0;
+    fireworksState.active = true;
+    addFireworkBurst(apexX, apexY, width < 700 ? 112 : 168, width < 700 ? 185 : 235, fireworkPalettes[0], 1.65);
+
+    scheduleWishTask(() => {
+      addFireworkBurst(width * .32, height * .29, width < 700 ? 58 : 82, 130, fireworkPalettes[1], 1.3);
+    }, reducedMotion ? 55 : 240);
+    scheduleWishTask(() => {
+      addFireworkBurst(width * .7, height * .25, width < 700 ? 62 : 88, 142, fireworkPalettes[2], 1.35);
+    }, reducedMotion ? 105 : 470);
+    scheduleWishTask(() => {
+      addFireworkBurst(width * .58, height * .17, width < 700 ? 46 : 70, 118, fireworkPalettes[1], 1.2);
+    }, reducedMotion ? 155 : 720);
+  }
+
+  function drawFireworks(delta) {
+    const width = view.width;
+    const height = view.height;
+    fireworksCtx.clearRect(0, 0, width, height);
+    if (!fireworksState.active) return;
+
+    fireworksCtx.save();
+    fireworksCtx.globalCompositeOperation = "lighter";
+    for (const flash of fireworksState.flashes) {
+      flash.life += delta;
+      const progress = clamp(flash.life / flash.maxLife, 0, 1);
+      const radius = flash.radius * (.25 + progress * .75);
+      const gradient = fireworksCtx.createRadialGradient(flash.x, flash.y, 0, flash.x, flash.y, radius);
+      gradient.addColorStop(0, `rgba(255,248,218,${(1 - progress) * .85})`);
+      gradient.addColorStop(.28, `rgba(255,215,126,${(1 - progress) * .38})`);
+      gradient.addColorStop(1, "rgba(255,205,105,0)");
+      fireworksCtx.fillStyle = gradient;
+      fireworksCtx.beginPath();
+      fireworksCtx.arc(flash.x, flash.y, radius, 0, TAU);
+      fireworksCtx.fill();
+    }
+    fireworksState.flashes = fireworksState.flashes.filter(flash => flash.life < flash.maxLife);
+
+    let writeIndex = 0;
+    for (const particle of fireworksState.particles) {
+      particle.life += delta;
+      if (particle.life >= particle.maxLife) continue;
+      particle.previousX = particle.x;
+      particle.previousY = particle.y;
+      particle.x += particle.vx * delta;
+      particle.y += particle.vy * delta;
+      particle.vx *= Math.pow(particle.drag, delta * 60);
+      particle.vy = particle.vy * Math.pow(particle.drag, delta * 60) + particle.gravity * delta;
+      const remaining = 1 - particle.life / particle.maxLife;
+      const twinkle = .72 + .28 * Math.sin(particle.life * particle.twinkle + particle.phase);
+      const alpha = Math.pow(remaining, 1.35) * twinkle;
+      fireworksCtx.strokeStyle = `rgba(${particle.color},${alpha * .72})`;
+      fireworksCtx.lineWidth = particle.size * .72;
+      fireworksCtx.beginPath();
+      fireworksCtx.moveTo(particle.previousX, particle.previousY);
+      fireworksCtx.lineTo(particle.x, particle.y);
+      fireworksCtx.stroke();
+      fireworksCtx.fillStyle = `rgba(${particle.color},${Math.min(1, alpha * 1.2)})`;
+      fireworksCtx.beginPath();
+      fireworksCtx.arc(particle.x, particle.y, particle.size, 0, TAU);
+      fireworksCtx.fill();
+      fireworksState.particles[writeIndex++] = particle;
+    }
+    fireworksState.particles.length = writeIndex;
+    fireworksCtx.restore();
+    if (!fireworksState.particles.length && !fireworksState.flashes.length) {
+      fireworksState.active = false;
+    }
+  }
+
+  function clearFireworks() {
+    fireworksState.particles.length = 0;
+    fireworksState.flashes.length = 0;
+    fireworksState.active = false;
+    fireworksCtx.clearRect(0, 0, view.width, view.height);
+  }
+
   let previousTime = performance.now();
   function animate(now) {
     const delta = Math.min(.05, Math.max(.001, (now - previousTime) / 1000));
@@ -1601,6 +1747,7 @@
     drawSky(time);
     drawMagicTree(time);
     if (state.phase === "magic") positionWorldObjects(time);
+    drawFireworks(delta);
     updateModeUI();
     requestAnimationFrame(animate);
   }
@@ -1608,6 +1755,7 @@
   function init() {
     fitCanvas(starCanvas, starCtx);
     fitCanvas(treeCanvas, treeCtx);
+    fitCanvas(fireworksCanvas, fireworksCtx);
     buildDistantSnow();
     buildWorldObjects();
     setupDraggableCards();

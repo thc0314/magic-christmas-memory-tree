@@ -767,6 +767,43 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
     radial-gradient(48% 62% at 50% 49%, rgba(96, 214, 153, .30), transparent 67%),
     linear-gradient(90deg, rgba(3, 37, 32, .42), rgba(8, 75, 58, .18), rgba(3, 37, 32, .42));
 }
+#fireworksCanvas {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.wish-light {
+  position: absolute;
+  left: 50%; top: 49%;
+  z-index: 7;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffdf0 0 13%, #ffe4a0 28%, #f1ba56 52%, rgba(244, 193, 91, 0) 74%);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.1);
+  transform-origin: center;
+  pointer-events: none;
+  will-change: transform, opacity, top, left;
+}
+.wish-light::before {
+  content: "";
+  position: absolute; inset: -13px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 232, 170, .42), rgba(244, 191, 84, .12) 46%, transparent 72%);
+}
+.wish-light i {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 3px; height: 92px;
+  border-radius: 999px;
+  background: linear-gradient(to bottom, rgba(255, 239, 188, .88), rgba(245, 189, 75, .32) 42%, transparent);
+  opacity: 0;
+  transform: translate(-50%, 0) scaleY(.12);
+  transform-origin: 50% 0;
+}
 .greeting-copy {
   position: absolute; left: 50%; top: 48%;
   width: min(87vw, 1020px);
@@ -1008,6 +1045,46 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
   order: 2;
   margin: 24px 0 0;
 }
+.greeting-mode.is-forming-light .greeting-copy {
+  animation: textIntoLight .95s var(--ease) both;
+}
+.greeting-mode.is-forming-light .wish-light {
+  animation: lightPointBirth 1.28s ease-out both;
+}
+.greeting-mode.is-light-launching .wish-light {
+  animation: lightLaunch 1.18s cubic-bezier(.18, .68, .22, 1) both;
+}
+.greeting-mode.is-light-launching .wish-light i {
+  animation: launchTrail 1.18s ease-out both;
+}
+.greeting-mode.is-fireworks .wish-light {
+  opacity: 0;
+  animation: none;
+}
+@keyframes textIntoLight {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  45% { opacity: .94; transform: translate(-50%, -50%) scale(.68); }
+  82% { opacity: .46; transform: translate(-50%, -50%) scale(.16); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(.01); }
+}
+@keyframes lightPointBirth {
+  0%, 48% { opacity: 0; transform: translate(-50%, -50%) scale(.08); }
+  72% { opacity: 1; transform: translate(-50%, -50%) scale(1.18); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(.88); }
+}
+@keyframes lightLaunch {
+  0% { left: 50%; top: 49%; opacity: 1; transform: translate(-50%, -50%) scale(.9); }
+  12% { left: 50%; top: 48%; opacity: 1; transform: translate(-50%, -50%) scale(1.72); }
+  48% { left: 49.2%; top: 38%; opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  78% { left: 50.4%; top: 29%; opacity: 1; transform: translate(-50%, -50%) scale(.72); }
+  100% { left: 50%; top: 23%; opacity: .92; transform: translate(-50%, -50%) scale(.42); }
+}
+@keyframes launchTrail {
+  0%, 10% { opacity: 0; transform: translate(-50%, 0) scaleY(.1); }
+  28% { opacity: .82; transform: translate(-50%, 0) scaleY(.72); }
+  76% { opacity: .58; transform: translate(-50%, 0) scaleY(1.16); }
+  100% { opacity: 0; transform: translate(-50%, 0) scaleY(.36); }
+}
 @keyframes finalBlessing {
   from { opacity: 0; transform: translate(-50%, -47%) scale(.92); }
   to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
@@ -1094,7 +1171,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
 .composer-submit { border: 1px solid rgba(255, 239, 197, .88); background: linear-gradient(135deg, #f4d68f, #c99649); box-shadow: 0 8px 24px rgba(214, 153, 64, .24), inset 0 1px rgba(255, 255, 255, .5); color: #163128; font-weight: 700; }
 .composer-submit span { margin-left: 4px; }
 .greeting-controls {
-  position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); z-index: 3;
+  position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); z-index: 10;
   display: flex; align-items: center; gap: 6px;
   padding: 5px;
   border: 1px solid rgba(255, 237, 199, .17);

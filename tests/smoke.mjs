@@ -342,7 +342,28 @@ try {
     || finalState.overflow) {
     throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
   }
-  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState })}`);
+
+  await waitFor("document.querySelector('#greetingMode').classList.contains('is-forming-light')", 6000);
+  await waitFor("document.querySelector('#greetingMode').classList.contains('is-light-launching')", 4000);
+  await wait(320);
+  await screenshot("09-light-launch");
+  await waitFor("document.querySelector('#greetingMode').classList.contains('is-fireworks')", 4000);
+  await wait(320);
+  const fireworkState = await evaluate(`(() => {
+    const canvas = document.querySelector('#fireworksCanvas');
+    const context = canvas.getContext('2d');
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let litSamples = 0;
+    for (let i = 3; i < pixels.length; i += 64) {
+      if (pixels[i] > 12) litSamples += 1;
+    }
+    return { litSamples, active: document.querySelector('#greetingMode').classList.contains('is-fireworks') };
+  })()`);
+  if (!fireworkState.active || fireworkState.litSamples < 20) {
+    throw new Error(`Fireworks did not render: ${JSON.stringify(fireworkState)}`);
+  }
+  await screenshot("10-fireworks");
+  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState, fireworkState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {

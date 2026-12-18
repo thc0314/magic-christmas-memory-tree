@@ -28,7 +28,7 @@
   <meta itemprop="name" content="Magic Christmas · 把祝福送给你">
   <meta itemprop="description" content="轻触展开一片绿色记忆星系，把照片、礼物和圣诞祝福送给特别的 TA。">
   <meta itemprop="image" content="https://thc0314.github.io/magic-christmas-memory-tree/share-cover-green.jpg">
-  <link rel="stylesheet" href="styles.css?v=20261218i">
+  <link rel="stylesheet" href="styles.css?v=20261218j">
 </head>
 <body>
   <main id="app" data-phase="intro" data-expanded="false" data-greeting="false" data-dragging="false">
@@ -221,6 +221,8 @@
       <!-- 影片后半段的祝福语模式 -->
       <section class="greeting-mode" id="greetingMode" aria-hidden="true" aria-live="polite">
         <div class="greeting-halo" aria-hidden="true"></div>
+        <canvas id="fireworksCanvas" aria-hidden="true"></canvas>
+        <div class="wish-light" id="wishLight" aria-hidden="true"><i></i></div>
         <div class="wish-cards" id="wishCards">
           <button type="button" class="wish-card" data-draggable style="--x:8%;--y:18%;--r:-7deg"><small>✦</small><span>Warm Wishes</span></button>
           <button type="button" class="wish-card" data-draggable style="--x:6%;--y:54%;--r:3deg"><small>✦</small><span>Peace &amp; Love</span></button>
@@ -310,6 +312,6 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script src="app.js?v=20261218i" defer></script>
+  <script src="app.js?v=20261218j" defer></script>
 </body>
 </html>
