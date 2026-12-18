@@ -1093,6 +1093,7 @@
   const PRELUDE_FLY_END = 3.9;
   const PRELUDE_DURATION = 7.4;
   const PRELUDE_RING_TIMES = [5.25, 6.1, 6.85];
+  const PRELUDE_RIBBON_LIFE = .82;
   const preludeLayer = $("#prelude");
   const preludeCanvas = $("#preludeCanvas");
   const preludeCtx = preludeCanvas.getContext("2d");
@@ -1114,6 +1115,7 @@
     sparkAcc: 0,
     trailCount: 0,
     ringIndex: 0,
+    ribbon: [],
     trail: [],
     sparks: [],
     rings: [],
@@ -1145,233 +1147,551 @@
     }));
   }
 
-  // 雪橇 + 圣诞老人 + 两只驯鹿，一次性画进离屏精灵，动画里只做 drawImage。
+  // 雪橇 + 圣诞老人 + 两只驯鹿：按 1.5 倍分辨率一次性画进离屏精灵（逻辑坐标 640×300），动画里只做 drawImage。
   function createPreludeSantaSprite() {
     const sprite = document.createElement("canvas");
-    sprite.width = 640;
-    sprite.height = 270;
+    sprite.width = 960;
+    sprite.height = 450;
     const c = sprite.getContext("2d");
-    const ink = "#081a24";
+    c.scale(1.5, 1.5);
+    const ink = "#05111a";
     const gold = "#f2cc82";
-    const goldSoft = "rgba(242,205,130,.8)";
+    const goldBright = "#ffe9b6";
     c.lineCap = "round";
     c.lineJoin = "round";
 
-    // —— 礼物袋 ——
-    c.fillStyle = "#8a5a35";
-    c.beginPath();
-    c.moveTo(106, 122);
-    c.bezierCurveTo(88, 100, 98, 66, 126, 62);
-    c.bezierCurveTo(152, 58, 168, 80, 158, 118);
-    c.closePath();
-    c.fill();
-    c.fillStyle = "#c9965a";
-    c.beginPath();
-    c.ellipse(128, 63, 13, 6.5, -.2, 0, TAU);
-    c.fill();
-    c.strokeStyle = "rgba(255,222,165,.38)";
-    c.lineWidth = 2.2;
-    c.beginPath();
-    c.moveTo(104, 92);
-    c.quadraticCurveTo(128, 76, 156, 88);
-    c.stroke();
+    const roundBox = (x, y, w, h, r) => {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.lineTo(x + w - r, y);
+      c.quadraticCurveTo(x + w, y, x + w, y + r);
+      c.lineTo(x + w, y + h - r);
+      c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      c.lineTo(x + r, y + h);
+      c.quadraticCurveTo(x, y + h, x, y + h - r);
+      c.lineTo(x, y + r);
+      c.quadraticCurveTo(x, y, x + r, y);
+      c.closePath();
+    };
+    const star4 = (x, y, r, rotation = 0) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(rotation);
+      c.beginPath();
+      c.moveTo(0, -r);
+      c.quadraticCurveTo(r * .22, -r * .22, r * .72, 0);
+      c.quadraticCurveTo(r * .22, r * .22, 0, r);
+      c.quadraticCurveTo(-r * .22, r * .22, -r * .72, 0);
+      c.quadraticCurveTo(-r * .22, -r * .22, 0, -r);
+      c.fill();
+      c.restore();
+    };
 
-    // —— 圣诞老人（身体、头、帽子）——
-    c.fillStyle = "#b93c36";
-    c.beginPath();
-    c.moveTo(140, 88);
-    c.bezierCurveTo(150, 68, 188, 64, 202, 82);
-    c.bezierCurveTo(214, 98, 216, 124, 212, 150);
-    c.bezierCurveTo(184, 158, 152, 154, 134, 140);
-    c.bezierCurveTo(132, 120, 134, 102, 140, 88);
-    c.fill();
-    c.fillStyle = "#f6f0e2";
-    c.beginPath();
-    c.ellipse(186, 82, 26, 12, -.15, 0, TAU);
-    c.fill();
-    const headX = 191;
-    const headY = 53;
-    c.fillStyle = "#f4c79c";
-    c.beginPath();
-    c.arc(headX, headY, 15.5, 0, TAU);
-    c.fill();
-    c.fillStyle = "rgba(226,110,90,.55)";
-    c.beginPath();
-    c.arc(headX + 6, headY + 4, 4.2, 0, TAU);
-    c.fill();
-    c.fillStyle = "#2c1d17";
-    c.beginPath();
-    c.arc(headX + 6, headY - 2, 1.9, 0, TAU);
-    c.fill();
-    c.fillStyle = "#f8f2e6";
-    c.beginPath();
-    c.moveTo(headX - 14, headY + 2);
-    c.bezierCurveTo(headX - 16, headY + 22, headX + 4, headY + 34, headX + 18, headY + 20);
-    c.bezierCurveTo(headX + 24, headY + 12, headX + 20, headY + 2, headX + 12, headY + 2);
-    c.bezierCurveTo(headX + 4, headY + 10, headX - 6, headY + 8, headX - 14, headY + 2);
-    c.fill();
-    c.fillStyle = "#c8453c";
-    c.beginPath();
-    c.moveTo(headX - 18, headY - 6);
-    c.bezierCurveTo(headX - 14, headY - 30, headX + 14, headY - 40, headX + 34, headY - 24);
-    c.bezierCurveTo(headX + 40, headY - 18, headX + 44, headY - 10, headX + 46, headY - 6);
-    c.bezierCurveTo(headX + 30, headY - 14, headX + 4, headY - 16, headX - 18, headY - 6);
-    c.fill();
-    c.fillStyle = "#f8f2e6";
-    c.beginPath();
-    c.ellipse(headX - 2, headY - 8, 21, 6.5, -.14, 0, TAU);
-    c.fill();
-    c.beginPath();
-    c.arc(headX + 48, headY - 4, 6.5, 0, TAU);
-    c.fill();
-
-    // —— 雪橇车身（盖住圣诞老人下半身，像坐在雪橇里）——
-    c.save();
-    c.shadowColor = "rgba(255,214,140,.35)";
-    c.shadowBlur = 9;
-    c.fillStyle = ink;
-    c.beginPath();
-    c.moveTo(56, 112);
-    c.bezierCurveTo(52, 86, 74, 70, 92, 84);
-    c.bezierCurveTo(118, 108, 162, 112, 198, 104);
-    c.quadraticCurveTo(220, 98, 230, 86);
-    c.quadraticCurveTo(248, 92, 240, 116);
-    c.lineTo(232, 160);
-    c.quadraticCurveTo(160, 172, 88, 162);
-    c.quadraticCurveTo(62, 150, 56, 112);
-    c.fill();
-    c.restore();
-    c.strokeStyle = "rgba(242,205,130,.78)";
-    c.lineWidth = 2.6;
-    c.beginPath();
-    c.moveTo(70, 118);
-    c.quadraticCurveTo(140, 138, 226, 122);
-    c.stroke();
-    c.fillStyle = gold;
-    c.fillRect(170, 128, 14, 11);
-    // 滑橇 + 支架
-    c.strokeStyle = gold;
-    c.lineWidth = 5.5;
-    c.beginPath();
-    c.moveTo(58, 176);
-    c.bezierCurveTo(120, 196, 196, 192, 244, 174);
-    c.quadraticCurveTo(268, 162, 256, 142);
-    c.quadraticCurveTo(246, 128, 232, 140);
-    c.stroke();
-    c.lineWidth = 4;
-    c.beginPath();
-    c.moveTo(96, 160);
-    c.lineTo(100, 184);
-    c.stroke();
-    c.beginPath();
-    c.moveTo(204, 160);
-    c.lineTo(212, 184);
-    c.stroke();
-
-    // —— 手臂、手套与缰绳 ——
-    c.strokeStyle = "#b93c36";
-    c.lineWidth = 16;
-    c.beginPath();
-    c.moveTo(198, 88);
-    c.quadraticCurveTo(224, 86, 242, 100);
-    c.stroke();
-    c.fillStyle = "#f8f2e6";
-    c.beginPath();
-    c.arc(248, 104, 8.5, 0, TAU);
-    c.fill();
-    c.strokeStyle = "rgba(242,205,130,.55)";
-    c.lineWidth = 2.3;
-    c.beginPath();
-    c.moveTo(252, 106);
-    c.quadraticCurveTo(300, 92, 348, 100);
-    c.stroke();
-    c.beginPath();
-    c.moveTo(348, 100);
-    c.quadraticCurveTo(420, 100, 482, 92);
-    c.stroke();
-
-    // —— 驯鹿（朝右的深色剪影 + 金色鹿角，领头那只带发光红鼻子）——
+    // ———————————— 驯鹿 ————————————
     const drawReindeer = (ox, oy, s, lead) => {
       c.save();
       c.translate(ox, oy);
       c.scale(s, s);
       c.fillStyle = ink;
       c.strokeStyle = ink;
-      c.lineCap = "round";
-      c.lineJoin = "round";
+
+      // 身体、脖子、头（剪影，带一点暖色轮廓光）
       c.save();
-      c.shadowColor = "rgba(255,214,140,.3)";
-      c.shadowBlur = 9;
+      c.shadowColor = "rgba(255,214,140,.5)";
+      c.shadowBlur = 12;
       c.beginPath();
-      c.ellipse(0, 0, 62, 25, -.07, 0, TAU);
+      c.moveTo(-64, 4);
+      c.bezierCurveTo(-68, -18, -44, -31, -10, -29);
+      c.bezierCurveTo(16, -28, 40, -25, 54, -14);
+      c.bezierCurveTo(66, -4, 63, 15, 48, 21);
+      c.bezierCurveTo(28, 29, -22, 29, -48, 23);
+      c.bezierCurveTo(-62, 17, -66, 11, -64, 4);
       c.fill();
-      c.lineWidth = 21;
       c.beginPath();
-      c.moveTo(40, -12);
-      c.quadraticCurveTo(62, -36, 82, -58);
+      c.moveTo(28, -22);
+      c.bezierCurveTo(44, -42, 64, -60, 82, -72);
+      c.lineTo(100, -54);
+      c.bezierCurveTo(84, -42, 66, -18, 54, -2);
+      c.closePath();
+      c.fill();
+      c.beginPath();
+      c.moveTo(78, -74);
+      c.bezierCurveTo(86, -86, 104, -88, 113, -80);
+      c.bezierCurveTo(124, -76, 136, -68, 138, -59);
+      c.bezierCurveTo(138, -52, 130, -50, 121, -52);
+      c.bezierCurveTo(110, -54, 100, -55, 90, -60);
+      c.bezierCurveTo(82, -64, 76, -68, 78, -74);
+      c.fill();
+      c.restore();
+      // 耳朵
+      c.beginPath();
+      c.ellipse(82, -86, 11, 4.8, -.85, 0, TAU);
+      c.fill();
+
+      // 四肢：上段粗、下段细，金色小蹄
+      const leg = (x1, y1, cx1, cy1, x2, y2, cx2, cy2, x3, y3) => {
+        c.strokeStyle = ink;
+        c.lineWidth = 11;
+        c.beginPath();
+        c.moveTo(x1, y1);
+        c.quadraticCurveTo(cx1, cy1, x2, y2);
+        c.stroke();
+        c.lineWidth = 6.6;
+        c.beginPath();
+        c.moveTo(x2, y2);
+        c.quadraticCurveTo(cx2, cy2, x3, y3);
+        c.stroke();
+        c.fillStyle = "#d9b26c";
+        c.beginPath();
+        c.ellipse(x3, y3, 5.4, 3.8, Math.atan2(y3 - y2, x3 - x2), 0, TAU);
+        c.fill();
+      };
+      leg(44, 8, 66, 12, 78, 22, 92, 24, 108, 17);
+      leg(36, 13, 52, 22, 60, 31, 74, 36, 88, 36);
+      leg(-38, 12, -58, 10, -76, 18, -92, 20, -108, 12);
+      leg(-48, 13, -64, 24, -74, 32, -88, 38, -102, 36);
+
+      // 尾巴
+      c.fillStyle = ink;
+      c.beginPath();
+      c.moveTo(-60, -16);
+      c.bezierCurveTo(-76, -26, -90, -18, -82, -6);
+      c.bezierCurveTo(-74, -2, -64, 0, -56, 0);
+      c.closePath();
+      c.fill();
+
+      // 背部与头顶的暖色轮廓高光
+      c.strokeStyle = "rgba(255,222,160,.52)";
+      c.lineWidth = 2.2;
+      c.beginPath();
+      c.moveTo(-58, -14);
+      c.bezierCurveTo(-40, -26, -14, -28, 16, -26);
+      c.bezierCurveTo(34, -25, 48, -22, 56, -14);
       c.stroke();
       c.beginPath();
-      c.ellipse(96, -66, 25, 14, -.32, 0, TAU);
-      c.fill();
+      c.moveTo(82, -80);
+      c.bezierCurveTo(92, -85, 102, -85, 110, -80);
+      c.stroke();
       c.beginPath();
-      c.ellipse(114, -60, 12, 8, -.2, 0, TAU);
-      c.fill();
-      c.beginPath();
-      c.ellipse(80, -78, 9, 4.5, -.9, 0, TAU);
-      c.fill();
-      c.beginPath();
-      c.moveTo(-60, -12);
-      c.quadraticCurveTo(-78, -22, -84, -8);
-      c.quadraticCurveTo(-72, -2, -58, 2);
-      c.fill();
-      c.lineWidth = 8;
-      [[42, 10, 66, 30, 92, 20], [34, 12, 58, 40, 86, 36], [-36, 14, -70, 30, -96, 14], [-46, 12, -76, 40, -102, 32]]
-        .forEach(([x1, y1, cx, cy, x2, y2]) => {
-          c.beginPath();
-          c.moveTo(x1, y1);
-          c.quadraticCurveTo(cx, cy, x2, y2);
-          c.stroke();
-        });
-      c.restore();
-      // 鹿角
-      c.strokeStyle = goldSoft;
-      c.lineWidth = 4.6;
-      const antler = (bx, by, dir) => {
+      c.moveTo(46, -36);
+      c.bezierCurveTo(58, -50, 70, -62, 84, -72);
+      c.stroke();
+
+      // 鹿角：前后各一支，前支更亮
+      const antler = (bx, by, dir, color, width) => {
+        c.strokeStyle = color;
+        c.lineWidth = width;
         c.beginPath();
         c.moveTo(bx, by);
-        c.quadraticCurveTo(bx + dir * 6, by - 24, bx + dir * 22, by - 46);
+        c.bezierCurveTo(bx + dir * 2, by - 16, bx + dir * 10, by - 34, bx + dir * 24, by - 48);
         c.stroke();
         c.beginPath();
-        c.moveTo(bx + dir * 8, by - 20);
-        c.lineTo(bx + dir * 26, by - 30);
+        c.moveTo(bx + dir * 1, by - 12);
+        c.quadraticCurveTo(bx + dir * 14, by - 18, bx + dir * 24, by - 30);
         c.stroke();
         c.beginPath();
-        c.moveTo(bx + dir * 2, by - 32);
-        c.lineTo(bx - dir * 12, by - 42);
+        c.moveTo(bx + dir * 6, by - 22);
+        c.lineTo(bx - dir * 8, by - 38);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(bx + dir * 14, by - 36);
+        c.quadraticCurveTo(bx + dir * 26, by - 40, bx + dir * 34, by - 52);
         c.stroke();
       };
-      antler(88, -80, 1);
-      antler(82, -78, -1);
-      // 胸前挽具
-      c.strokeStyle = "rgba(242,205,130,.7)";
-      c.lineWidth = 2.6;
+      antler(84, -82, -1, "rgba(222,182,112,.85)", 4);
+      antler(90, -80, 1, "#f6d692", 4.4);
+
+      // 挽具：颈圈、小铃铛、肚带
+      c.strokeStyle = "rgba(242,205,130,.78)";
+      c.lineWidth = 2.8;
       c.beginPath();
-      c.moveTo(44, -8);
-      c.lineTo(56, 16);
+      c.moveTo(44, -26);
+      c.quadraticCurveTo(58, -10, 56, 8);
       c.stroke();
+      c.beginPath();
+      c.moveTo(-6, -29);
+      c.quadraticCurveTo(2, 0, -2, 26);
+      c.stroke();
+      c.fillStyle = "#f6d692";
+      star4(-4, 2, 4.2, .3);
+      c.beginPath();
+      c.arc(53, 10, 5, 0, TAU);
+      c.fill();
+      c.fillStyle = "rgba(120,84,30,.75)";
+      c.beginPath();
+      c.arc(53, 11.5, 1.5, 0, TAU);
+      c.fill();
+
       if (lead) {
-        c.fillStyle = "#ff6f52";
-        c.shadowColor = "rgba(255,124,84,.95)";
-        c.shadowBlur = 16;
+        // 眼睛
+        c.fillStyle = "rgba(255,238,204,.9)";
         c.beginPath();
-        c.arc(126, -58, 4.8, 0, TAU);
+        c.arc(100, -72, 1.9, 0, TAU);
         c.fill();
-        c.shadowBlur = 0;
+        // 红鼻子与光晕（动画里还会叠加呼吸光）
+        const halo = c.createRadialGradient(128, -60, 0, 128, -60, 24);
+        halo.addColorStop(0, "rgba(255,128,86,.6)");
+        halo.addColorStop(.45, "rgba(255,108,70,.22)");
+        halo.addColorStop(1, "rgba(255,108,70,0)");
+        c.fillStyle = halo;
+        c.beginPath();
+        c.arc(128, -60, 24, 0, TAU);
+        c.fill();
+        c.fillStyle = "#ff6e50";
+        c.beginPath();
+        c.arc(130, -58, 5.4, 0, TAU);
+        c.fill();
+        c.fillStyle = "rgba(255,214,190,.85)";
+        c.beginPath();
+        c.arc(128.2, -60, 1.8, 0, TAU);
+        c.fill();
       }
       c.restore();
     };
-    drawReindeer(346, 120, .78, false);
-    drawReindeer(482, 112, .9, true);
+
+    // ———————————— 缰绳（先画，接头被雪橇和鹿身压住）————————————
+    c.strokeStyle = "rgba(242,205,130,.62)";
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(250, 104);
+    c.bezierCurveTo(300, 94, 340, 96, 388, 112);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(390, 112);
+    c.bezierCurveTo(440, 104, 480, 100, 529, 103);
+    c.stroke();
+
+    drawReindeer(346, 126, .78, false);
+    drawReindeer(484, 120, .9, true);
+
+    // ———————————— 礼物袋与礼物盒 ————————————
+    c.fillStyle = "#8a5a35";
+    c.beginPath();
+    c.moveTo(94, 132);
+    c.bezierCurveTo(74, 108, 84, 68, 118, 62);
+    c.bezierCurveTo(148, 58, 166, 80, 160, 122);
+    c.bezierCurveTo(150, 138, 108, 140, 94, 132);
+    c.fill();
+    c.fillStyle = "rgba(222,170,104,.32)";
+    c.beginPath();
+    c.ellipse(116, 92, 18, 26, -.32, 0, TAU);
+    c.fill();
+    // 补丁
+    c.save();
+    c.translate(138, 102);
+    c.rotate(.16);
+    c.fillStyle = "#a9714a";
+    c.fillRect(-8, -7, 16, 14);
+    c.strokeStyle = "rgba(60,35,18,.45)";
+    c.lineWidth = 1.2;
+    c.setLineDash([2.4, 2]);
+    c.strokeRect(-6, -5, 12, 10);
+    c.restore();
+    // 袋口绳结
+    c.fillStyle = "#caa25f";
+    c.beginPath();
+    c.ellipse(124, 63, 14, 6.5, -.2, 0, TAU);
+    c.fill();
+    c.strokeStyle = "rgba(120,84,30,.6)";
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(112, 68);
+    c.quadraticCurveTo(104, 74, 98, 70);
+    c.stroke();
+    // 从袋口探出的礼物盒
+    c.save();
+    c.translate(102, 50);
+    c.rotate(-.26);
+    c.fillStyle = "#c14a44";
+    roundBox(-17, -12, 34, 25, 2.5);
+    c.fill();
+    c.fillStyle = "rgba(255,255,255,.18)";
+    c.fillRect(-17, -12, 34, 7);
+    c.fillStyle = gold;
+    c.fillRect(-3.4, -12, 6.8, 25);
+    c.fillRect(-17, -2.4, 34, 5.2);
+    c.beginPath();
+    c.ellipse(-4.6, -14, 4.6, 3, -.5, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.ellipse(4.6, -14, 4.6, 3, .5, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.arc(0, -13, 2.4, 0, TAU);
+    c.fill();
+    c.restore();
+
+    // ———————————— 圣诞老人 ————————————
+    // 绿围巾向后飘起（呼应页面绿色）
+    c.fillStyle = "#2f7f62";
+    c.beginPath();
+    c.moveTo(180, 66);
+    c.bezierCurveTo(158, 62, 134, 56, 106, 46);
+    c.bezierCurveTo(99, 44, 98, 53, 106, 57);
+    c.bezierCurveTo(130, 67, 156, 74, 178, 78);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(176, 72);
+    c.bezierCurveTo(156, 76, 136, 78, 116, 74);
+    c.bezierCurveTo(109, 73, 109, 82, 117, 84);
+    c.bezierCurveTo(140, 89, 162, 87, 180, 83);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = "rgba(255,236,196,.45)";
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(172, 62);
+    c.bezierCurveTo(152, 58, 132, 52, 112, 45);
+    c.stroke();
+    // 红外套
+    c.fillStyle = "#bd3d36";
+    c.beginPath();
+    c.moveTo(142, 96);
+    c.bezierCurveTo(148, 72, 188, 66, 204, 84);
+    c.bezierCurveTo(216, 100, 218, 130, 214, 156);
+    c.bezierCurveTo(184, 164, 152, 160, 136, 146);
+    c.bezierCurveTo(134, 126, 136, 108, 142, 96);
+    c.fill();
+    // 下摆白毛边
+    c.fillStyle = "#f6efe1";
+    roundBox(136, 138, 80, 13, 6.5);
+    c.fill();
+    // 腰带 + 金扣
+    c.fillStyle = "#2a1a17";
+    c.beginPath();
+    c.moveTo(136, 116);
+    c.quadraticCurveTo(176, 128, 217, 116);
+    c.lineTo(217, 131);
+    c.quadraticCurveTo(176, 143, 135, 131);
+    c.closePath();
+    c.fill();
+    c.fillStyle = gold;
+    roundBox(174, 120, 17, 14, 2.5);
+    c.fill();
+    c.fillStyle = "#2a1a17";
+    c.fillRect(178.5, 124, 8, 6);
+    c.fillStyle = goldBright;
+    c.fillRect(175.5, 121.5, 14, 2);
+
+    // 头部
+    const hx = 192;
+    const hy = 54;
+    c.fillStyle = "#f7f1e4";
+    c.beginPath();
+    c.ellipse(176, 82, 20, 11, -.25, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.ellipse(196, 78, 15, 9, .12, 0, TAU);
+    c.fill();
+    c.fillStyle = "#f6cda6";
+    c.beginPath();
+    c.arc(hx, hy, 15.5, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(228,108,88,.5)";
+    c.beginPath();
+    c.arc(hx + 5, hy + 4.5, 4.4, 0, TAU);
+    c.fill();
+    c.fillStyle = "#e8a07e";
+    c.beginPath();
+    c.arc(hx + 13, hy + 3, 3.4, 0, TAU);
+    c.fill();
+    c.fillStyle = "#2c1d17";
+    c.beginPath();
+    c.arc(hx + 6.5, hy - 1, 1.9, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(255,255,255,.85)";
+    c.beginPath();
+    c.arc(hx + 7.1, hy - 1.7, .7, 0, TAU);
+    c.fill();
+    c.strokeStyle = "#f8f2e6";
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.moveTo(hx + 1, hy - 7);
+    c.quadraticCurveTo(hx + 7, hy - 9.5, hx + 12, hy - 6.5);
+    c.stroke();
+    // 小胡子
+    c.fillStyle = "#fbf7ee";
+    c.beginPath();
+    c.ellipse(hx + 9, hy + 8.5, 6, 3.2, .2, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.ellipse(hx + 18, hy + 7.2, 4.4, 2.8, -.25, 0, TAU);
+    c.fill();
+    // 大胡子
+    c.fillStyle = "#f9f3e7";
+    c.beginPath();
+    c.moveTo(hx - 15, hy + 4);
+    c.bezierCurveTo(hx - 16, hy + 22, hx - 4, hy + 38, hx + 10, hy + 36);
+    c.bezierCurveTo(hx + 24, hy + 34, hx + 32, hy + 18, hx + 22, hy + 6);
+    c.bezierCurveTo(hx + 14, hy + 14, hx + 2, hy + 14, hx - 4, hy + 8);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = "rgba(196,184,160,.45)";
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(hx - 4, hy + 20);
+    c.quadraticCurveTo(hx + 2, hy + 28, hx + 10, hy + 30);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(hx + 8, hy + 16);
+    c.quadraticCurveTo(hx + 14, hy + 24, hx + 20, hy + 24);
+    c.stroke();
+    // 红帽子 + 白帽檐 + 绒球
+    c.fillStyle = "#c8453c";
+    c.beginPath();
+    c.moveTo(hx - 20, hy - 5);
+    c.bezierCurveTo(hx - 16, hy - 30, hx + 12, hy - 42, hx + 34, hy - 26);
+    c.bezierCurveTo(hx + 42, hy - 20, hx + 46, hy - 12, hx + 47, hy - 7);
+    c.bezierCurveTo(hx + 30, hy - 15, hx + 4, hy - 17, hx - 20, hy - 5);
+    c.fill();
+    c.strokeStyle = "rgba(120,28,24,.4)";
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(hx + 6, hy - 30);
+    c.quadraticCurveTo(hx + 22, hy - 26, hx + 34, hy - 14);
+    c.stroke();
+    c.fillStyle = "#f9f3e7";
+    c.beginPath();
+    c.ellipse(hx - 3, hy - 7.5, 22, 6.8, -.14, 0, TAU);
+    c.fill();
+    c.fillStyle = "#fbf7ee";
+    c.beginPath();
+    c.arc(hx + 49, hy - 5, 7, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(255,255,255,.85)";
+    c.beginPath();
+    c.arc(hx + 47, hy - 7, 2.4, 0, TAU);
+    c.fill();
+
+    // ———————————— 雪橇（盖住圣诞老人下半身）————————————
+    const bodyGrad = c.createLinearGradient(0, 68, 0, 178);
+    bodyGrad.addColorStop(0, "#173a4f");
+    bodyGrad.addColorStop(.45, "#0d2739");
+    bodyGrad.addColorStop(1, "#081a27");
+    c.save();
+    c.shadowColor = "rgba(255,214,140,.4)";
+    c.shadowBlur = 8;
+    c.fillStyle = bodyGrad;
+    c.beginPath();
+    c.moveTo(54, 118);
+    c.bezierCurveTo(46, 92, 64, 68, 90, 72);
+    c.bezierCurveTo(104, 74, 108, 86, 100, 96);
+    c.bezierCurveTo(122, 110, 160, 114, 198, 106);
+    c.quadraticCurveTo(222, 100, 232, 86);
+    c.quadraticCurveTo(252, 88, 246, 114);
+    c.lineTo(238, 164);
+    c.quadraticCurveTo(164, 180, 88, 166);
+    c.quadraticCurveTo(60, 152, 54, 118);
+    c.fill();
+    c.restore();
+    // 雪橇金饰线
+    c.strokeStyle = "rgba(242,205,130,.85)";
+    c.lineWidth = 2.6;
+    c.beginPath();
+    c.moveTo(60, 114);
+    c.bezierCurveTo(54, 92, 68, 74, 88, 76);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(70, 124);
+    c.quadraticCurveTo(152, 146, 240, 126);
+    c.stroke();
+    c.strokeStyle = "rgba(242,205,130,.4)";
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(86, 142);
+    c.quadraticCurveTo(154, 162, 234, 144);
+    c.stroke();
+    c.fillStyle = gold;
+    star4(112, 132, 4.6, .2);
+    star4(152, 137, 3.6, 0);
+    star4(194, 133, 4.4, .35);
+    // 车头、车尾卷饰
+    c.strokeStyle = gold;
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.arc(238, 102, 7, -.4, 4.4);
+    c.stroke();
+    c.beginPath();
+    c.arc(82, 88, 8, -.8, 4.6);
+    c.stroke();
+
+    // 车头小提灯
+    c.strokeStyle = "rgba(242,205,130,.8)";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(246, 108);
+    c.quadraticCurveTo(254, 110, 257, 120);
+    c.stroke();
+    c.save();
+    c.shadowColor = "rgba(255,204,110,.95)";
+    c.shadowBlur = 12;
+    c.fillStyle = "#ffdf9a";
+    roundBox(251, 120, 13, 17, 3.5);
+    c.fill();
+    c.restore();
+    c.fillStyle = "#fff6d8";
+    roundBox(254.5, 123.5, 6, 10, 2.5);
+    c.fill();
+    c.fillStyle = "#8a6428";
+    c.fillRect(250, 118.5, 15, 3);
+    c.fillRect(250.5, 136.5, 14, 3);
+
+    // 滑橇（金属渐变）+ 支架
+    const runnerGrad = c.createLinearGradient(56, 176, 268, 148);
+    runnerGrad.addColorStop(0, "#d9ab5c");
+    runnerGrad.addColorStop(.45, "#ffe2a2");
+    runnerGrad.addColorStop(1, "#c38f44");
+    c.strokeStyle = runnerGrad;
+    c.lineWidth = 5.6;
+    c.beginPath();
+    c.moveTo(56, 178);
+    c.bezierCurveTo(120, 200, 206, 196, 252, 176);
+    c.quadraticCurveTo(276, 164, 264, 142);
+    c.quadraticCurveTo(252, 128, 238, 140);
+    c.stroke();
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(96, 162);
+    c.lineTo(100, 186);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(206, 162);
+    c.lineTo(214, 186);
+    c.stroke();
+    c.fillStyle = goldBright;
+    c.beginPath();
+    c.arc(100, 186, 3.2, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.arc(214, 186, 3.2, 0, TAU);
+    c.fill();
+
+    // 手臂、白袖口、红手套（搭在雪橇前沿，拉着缰绳）
+    c.strokeStyle = "#bd3d36";
+    c.lineWidth = 15;
+    c.beginPath();
+    c.moveTo(200, 90);
+    c.quadraticCurveTo(224, 85, 241, 97);
+    c.stroke();
+    c.strokeStyle = "#f7f1e4";
+    c.lineWidth = 15;
+    c.beginPath();
+    c.moveTo(237, 94);
+    c.lineTo(243, 98);
+    c.stroke();
+    c.fillStyle = "#c8453c";
+    c.beginPath();
+    c.arc(249, 102, 8.4, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.arc(246, 95, 4.4, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(255,214,190,.5)";
+    c.beginPath();
+    c.arc(247, 99.5, 2.2, 0, TAU);
+    c.fill();
+
     return sprite;
   }
 
@@ -1445,10 +1765,34 @@
     c.restore();
   }
 
+  // 四角星形闪光：清晰的尖芒，而不是模糊光斑。
+  function drawPreludeSparkle(c, x, y, size, rotation, alpha, fill) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(rotation);
+    c.globalAlpha = clamp(alpha, 0, 1);
+    c.fillStyle = fill;
+    const ray = (length, width) => {
+      c.beginPath();
+      c.moveTo(0, -length);
+      c.quadraticCurveTo(width, 0, 0, length);
+      c.quadraticCurveTo(-width, 0, 0, -length);
+      c.fill();
+    };
+    ray(size, size * .17);
+    c.rotate(Math.PI / 2);
+    ray(size * .62, size * .15);
+    c.rotate(-Math.PI / 4);
+    ray(size * .34, size * .1);
+    c.restore();
+  }
+
   function updateAndDrawPreludeSanta(c, t, dt, W, H) {
-    if (t >= PRELUDE_FLY_START && t <= PRELUDE_FLY_END) {
+    const flying = t >= PRELUDE_FLY_START && t <= PRELUDE_FLY_END;
+    if (flying) {
       const p = (t - PRELUDE_FLY_START) / (PRELUDE_FLY_END - PRELUDE_FLY_START);
       const spriteW = W < 700 ? Math.min(W * .92, 360) : Math.min(W * .42, 560);
+      const unit = spriteW / 360;
       const scale = (spriteW / 640) * (.94 + p * .14);
       const startX = -spriteW * .6;
       const endX = W + spriteW * .6;
@@ -1458,60 +1802,136 @@
       const slope = (-Math.cos(p * Math.PI) * Math.PI * H * .12 + Math.cos(t * 2.3) * 4.5 * 3.6) / travel;
       const angle = Math.atan2(slope, 1) * .9 + Math.sin(t * 2.8) * .028;
       preludeState.santa = { x, y, angle, scale };
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
 
-      // 雪橇尾部持续洒落金色星尘
+      // 拖尾光带：每帧在雪橇尾部取一个点，用最近一小段轨迹连成一条渐细渐淡的金色光带。
+      const spineX = x + (-252 * cos - 6 * sin) * scale;
+      const spineY = y + (-252 * sin + 6 * cos) * scale;
+      preludeState.ribbon.push({ x: spineX, y: spineY, age: 0 });
+
+      // 沿光带洒落清晰的四角星芒与金粉小点，偶尔夹一颗柔光球做氛围。
       preludeState.trailAcc += dt;
-      while (preludeState.trailAcc >= .015) {
-        preludeState.trailAcc -= .015;
+      while (preludeState.trailAcc >= .04) {
+        preludeState.trailAcc -= .04;
         const emit = preludeState.trailCount++;
-        const localX = -230 - preludeRandom() * 90;
-        const localY = 30 + preludeRandom() * 115;
-        const cos = Math.cos(angle);
-        const sin = Math.sin(angle);
-        const px = x + (localX * cos - localY * sin) * scale;
-        const py = y + (localX * sin + localY * cos) * scale;
-        const kind = emit % 5 === 0 ? 1 : emit % 5 === 2 ? 2 : 0;
+        const kind = emit % 10 === 6 ? 2 : emit % 2 === 0 ? 0 : 1;
+        const offset = (preludeRandom() - .5) * 26 * unit;
         preludeState.trail.push({
-          x: px,
-          y: py,
-          vx: -16 - preludeRandom() * 34,
-          vy: 8 + preludeRandom() * 22,
-          age: 0,
-          life: kind === 2 ? .7 + preludeRandom() * .5 : .9 + preludeRandom() * 1.1,
-          size: kind === 2 ? 30 + preludeRandom() * 26 : kind === 1 ? 16 + preludeRandom() * 14 : 8 + preludeRandom() * 11,
-          color: kind === 2 ? 1 : emit % 3,
+          x: spineX - cos * 22 * unit - sin * offset + cos * 40 * unit * (preludeRandom() - .5),
+          y: spineY - sin * 22 * unit + cos * offset + 8 + preludeRandom() * 10 * unit,
+          vx: -cos * (18 + preludeRandom() * 34) - 6 + (preludeRandom() - .5) * 10,
+          vy: -sin * (14 + preludeRandom() * 24) + 6 + preludeRandom() * 12,
+          age: preludeRandom() * .12,
+          life: kind === 2 ? .55 + preludeRandom() * .3 : kind === 0 ? .95 + preludeRandom() * .8 : .8 + preludeRandom() * 1.0,
+          size: kind === 0 ? (7 + preludeRandom() * 9) * unit : kind === 2 ? (22 + preludeRandom() * 14) * unit : 1.5 + preludeRandom() * 1.8,
+          rot: preludeRandom() * Math.PI,
+          spin: (preludeRandom() - .5) * 3.4,
+          color: preludeRandom() < .45 ? 0 : (preludeRandom() < .5 ? 1 : 2),
           kind
         });
       }
     }
 
+    const unit = W < 700 ? Math.min(W * .92, 360) / 360 : Math.min(W * .42, 560) / 360;
+
+    // 更新并绘制金色光带：外层暖金 + 内芯亮白，越靠后越细越淡
+    const ribbon = preludeState.ribbon;
+    for (let i = ribbon.length - 1; i >= 0; i -= 1) {
+      ribbon[i].age += dt;
+      if (ribbon[i].age >= PRELUDE_RIBBON_LIFE) ribbon.splice(i, 1);
+    }
     c.save();
     c.globalCompositeOperation = "lighter";
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    for (let i = 1; i < ribbon.length; i += 1) {
+      const a = ribbon[i - 1];
+      const b = ribbon[i];
+      const k = clamp(1 - b.age / PRELUDE_RIBBON_LIFE, 0, 1);
+      if (k <= .02) continue;
+      const taper = Math.pow(k, .85);
+      c.globalAlpha = Math.pow(k, 1.15) * .34;
+      c.strokeStyle = "#f7c56e";
+      c.lineWidth = 10.5 * unit * taper + .8;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      c.stroke();
+      c.globalAlpha = Math.pow(k, 1.25) * .94;
+      c.strokeStyle = "#fff3cf";
+      c.lineWidth = 3.4 * unit * taper + .5;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      c.stroke();
+    }
+    // 柔光球（少量氛围）
+    for (const s of preludeState.trail) {
+      s.age += dt;
+      if (s.kind !== 2 || s.age >= s.life) continue;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      const k = s.age / s.life;
+      c.globalAlpha = Math.max(0, (1 - k) * .26);
+      const size = s.size * (1 + k * .7);
+      c.drawImage(getOrbSprite(), s.x - size / 2, s.y - size / 2, size, size);
+    }
+    c.restore();
+
+    // 清晰的星芒与金粉小点
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    const sparkleColors = ["#fff6dc", "#ffe1a0", "#ffd27c"];
     for (let i = preludeState.trail.length - 1; i >= 0; i -= 1) {
       const s = preludeState.trail[i];
-      s.age += dt;
       if (s.age >= s.life) {
         preludeState.trail[i] = preludeState.trail[preludeState.trail.length - 1];
         preludeState.trail.pop();
         continue;
       }
+      if (s.kind === 2) continue;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
+      s.vx *= .992;
+      s.vy = s.vy * .992 + 8 * dt;
       const k = s.age / s.life;
-      const alpha = s.kind === 2 ? (1 - k) * .2 : Math.pow(1 - k, 1.5) * (s.kind === 1 ? .62 : .85);
-      const size = s.kind === 2 ? s.size * (1 + k * .8) : s.size * (1 - k * .35);
-      c.globalAlpha = Math.max(0, alpha);
-      const sprite = s.kind === 2 ? getOrbSprite() : getSparkSprite(s.color);
-      c.drawImage(sprite, s.x - size / 2, s.y - size / 2, size, size);
+      if (s.kind === 0) {
+        const twinkle = .72 + .28 * Math.sin(s.age * 9 + s.rot * 5);
+        drawPreludeSparkle(c, s.x, s.y, s.size * (1 - k * .35) * twinkle, s.rot + s.age * s.spin, Math.pow(1 - k, 1.1), sparkleColors[s.color]);
+      } else {
+        c.globalAlpha = clamp(Math.pow(1 - k, 1.1), 0, 1);
+        c.fillStyle = s.color === 0 ? "#fff4d6" : (s.color === 1 ? "#ffd98e" : "#ffecbc");
+        c.beginPath();
+        c.arc(s.x, s.y, s.size * (1 - k * .3), 0, TAU);
+        c.fill();
+      }
     }
     c.restore();
 
-    if (preludeState.santa && t >= PRELUDE_FLY_START && t <= PRELUDE_FLY_END) {
+    if (flying && preludeState.santa) {
       const { x, y, angle, scale } = preludeState.santa;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
       c.save();
       c.translate(x, y);
       c.rotate(angle);
-      c.drawImage(preludeState.santaSprite, -320 * scale, -135 * scale, 640 * scale, 270 * scale);
+      c.drawImage(preludeState.santaSprite, -320 * scale, -150 * scale, 640 * scale, 300 * scale);
+      c.restore();
+      // 领头的红鼻子呼吸光晕
+      const pulse = .7 + .3 * Math.sin(t * 9);
+      const noseX = x + (277.4 * cos + 82.2 * sin) * scale;
+      const noseY = y + (277.4 * sin - 82.2 * cos) * scale;
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      const halo = c.createRadialGradient(noseX, noseY, 0, noseX, noseY, 44 * scale);
+      halo.addColorStop(0, `rgba(255,146,100,${(.62 * pulse).toFixed(3)})`);
+      halo.addColorStop(.4, `rgba(255,112,72,${(.24 * pulse).toFixed(3)})`);
+      halo.addColorStop(1, "rgba(255,112,72,0)");
+      c.fillStyle = halo;
+      c.beginPath();
+      c.arc(noseX, noseY, 44 * scale, 0, TAU);
+      c.fill();
       c.restore();
     }
   }
@@ -1717,6 +2137,7 @@
     if (!preludeState.stars.length) buildPreludeStars();
     if (!preludeState.santaSprite) preludeState.santaSprite = createPreludeSantaSprite();
     if (!preludeState.moonSprite) preludeState.moonSprite = createPreludeMoonSprite();
+    preludeState.ribbon.length = 0;
     preludeState.trail.length = 0;
     preludeState.sparks.length = 0;
     preludeState.rings.length = 0;
