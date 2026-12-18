@@ -2929,9 +2929,9 @@
     // —— 图片里的绿色小家伙（原图抠图贴纸）站在窗边，看着窗外的夜空，会轻轻晃动与呼吸 ——
     const friend = preludeState.friendSprite;
     if (friend && friend.complete && friend.naturalWidth) {
-      const charH = Math.min(W * .82, H * .46);
+      const charH = Math.min(W * .84, H * .48);
       const charW = charH * friend.naturalWidth / friend.naturalHeight;
-      const charX = W * .34;
+      const charX = W * .365;
       const charY = H * .945;
       const bob = Math.sin(t * 2.1) * 2.6;
       const breathe = 1 + Math.sin(t * 2.1 - .6) * .01;
@@ -3209,7 +3209,7 @@
     };
     friend.onload = begin;
     friend.onerror = begin;
-    friend.src = "assets/prelude-friend.png?v=2";
+    friend.src = "assets/prelude-friend.png?v=3";
     if (friend.complete && friend.naturalWidth) begin();
     window.setTimeout(begin, 800);
   }
