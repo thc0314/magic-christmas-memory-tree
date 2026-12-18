@@ -146,9 +146,58 @@ try {
     throw new Error(`Mobile focus outline leaked: ${JSON.stringify(tapState)}`);
   }
   await screenshot("02-tree");
+  const treeFrameSample = await evaluate(`new Promise(resolve => {
+    let frames = 0;
+    const started = performance.now();
+    function sample(now) {
+      frames += 1;
+      if (now - started >= 1500) resolve({ frames, duration: now - started });
+      else requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  })`);
 
-  await evaluate("document.querySelector('#treeHit').click()");
+  const treeCenter = await evaluate(`(() => {
+    const rect = document.querySelector('#treeHit').getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    window.__tapTrace = [];
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      document.addEventListener(type, event => {
+        window.__tapTrace.push({
+          type,
+          target: event.target.id || event.target.className || event.target.tagName,
+          captured: event.target === document.querySelector('#treeHit')
+        });
+      }, { capture: true, once: true });
+    }
+    return {
+      x,
+      y,
+      target: document.elementFromPoint(x, y)?.id || document.elementFromPoint(x, y)?.className
+    };
+  })()`);
+  if (treeCenter.target !== "treeHit") {
+    throw new Error(`Tree tap is covered by: ${JSON.stringify(treeCenter)}`);
+  }
+  await send("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: treeCenter.x,
+    y: treeCenter.y,
+    button: "left",
+    buttons: 1,
+    clickCount: 1
+  });
+  await send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: treeCenter.x,
+    y: treeCenter.y,
+    button: "left",
+    buttons: 0,
+    clickCount: 1
+  });
   await wait(2200);
+  console.log(`tree tap: ${JSON.stringify({ treeCenter, trace: await evaluate('window.__tapTrace') })}`);
   const expandedState = await evaluate(`({
     expanded: document.querySelector('#app').dataset.expanded,
     cards: document.querySelectorAll('.memory-card').length,
@@ -278,7 +327,7 @@ try {
     || finalState.composerDisplay !== "none" || finalState.overflow) {
     throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
   }
-  console.log(`state: ${JSON.stringify({ introFlow, tapState, expandedState, uploadState, wishPageState, composerState, finalState })}`);
+  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {

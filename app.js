@@ -726,7 +726,9 @@
       object.element.style.zIndex = String(500 + Math.round(depth * 100));
 
       if (object.element.matches("button")) {
-        const hiddenFromAssistive = progress < .3 || state.greeting;
+        const photosInteractive = progress > .72 && !state.greeting;
+        const hiddenFromAssistive = !photosInteractive;
+        object.element.style.pointerEvents = photosInteractive ? "auto" : "none";
         object.element.tabIndex = hiddenFromAssistive ? -1 : 0;
         object.element.setAttribute("aria-hidden", hiddenFromAssistive ? "true" : "false");
       }
@@ -1388,7 +1390,7 @@
     let lastTime = 0;
     let totalMove = 0;
 
-    const interactiveSelector = "button, input, .memory-card, .greeting-mode, .memory-modal, .about-sheet";
+    const interactiveSelector = "button, input, [role='button'], .tree-hit, .memory-card, .greeting-mode, .memory-modal, .about-sheet";
 
     magicStage.addEventListener("pointerdown", event => {
       if (state.phase !== "magic" || state.greeting || state.modalOpen) return;
