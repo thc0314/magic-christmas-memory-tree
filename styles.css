@@ -776,6 +776,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
   pointer-events: none;
 }
 .wish-light {
+  display: none;
   position: absolute;
   left: 50%; top: 49%;
   z-index: 7;
@@ -1049,7 +1050,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
   margin: 24px 0 0;
 }
 .greeting-mode.is-forming-light .greeting-copy {
-  animation: textIntoLight .72s var(--ease) both;
+  animation: textFadeIntoLight .34s ease-out both;
 }
 .greeting-mode.is-forming-light .wish-light {
   animation: lightPointBirth .96s ease-out both;
@@ -1069,6 +1070,10 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
   45% { opacity: .94; transform: translate(-50%, -50%) scale(.68); }
   82% { opacity: .46; transform: translate(-50%, -50%) scale(.16); }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(.01); }
+}
+@keyframes textFadeIntoLight {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
 }
 @keyframes lightPointBirth {
   0%, 48% { opacity: 0; transform: translate(-50%, -50%) scale(.08); }

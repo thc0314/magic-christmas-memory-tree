@@ -1237,18 +1237,15 @@
   function startWishLightSequence() {
     if (!greetingMode.classList.contains("is-final-wish")
       || greetingMode.classList.contains("is-merging")) return;
+    const copyRect = greetingMode.querySelector(".greeting-copy").getBoundingClientRect();
+    const textRect = {
+      left: copyRect.left,
+      top: copyRect.top,
+      width: copyRect.width,
+      height: copyRect.height
+    };
     greetingMode.classList.add("is-forming-light");
-    getFireworkSprite(0);
-    getFireworkSprite(1);
-    getFireworkSprite(2);
-    scheduleWishTask(() => {
-      greetingMode.classList.add("is-light-launching");
-    }, reducedMotion ? 25 : 760);
-    scheduleWishTask(() => {
-      greetingMode.classList.remove("is-light-launching");
-      greetingMode.classList.add("is-fireworks");
-      launchFinalFireworks();
-    }, reducedMotion ? 55 : 1740);
+    launchFinalFireworks(textRect);
   }
 
   function startWishMerge() {
@@ -1674,12 +1671,55 @@
     return fireworkSpriteCache[paletteIndex];
   }
 
+  const sparkSpriteCache = [];
+  function getSparkSprite(colorIndex = 0) {
+    if (sparkSpriteCache[colorIndex]) return sparkSpriteCache[colorIndex];
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 40;
+    const context = sprite.getContext("2d");
+    const color = ["255,232,165", "255,198,96", "255,246,216"][colorIndex];
+    const glow = context.createRadialGradient(20, 20, 0, 20, 20, 20);
+    glow.addColorStop(0, "rgba(255,255,248,1)");
+    glow.addColorStop(.2, `rgba(${color},.96)`);
+    glow.addColorStop(.55, `rgba(${color},.42)`);
+    glow.addColorStop(1, `rgba(${color},0)`);
+    context.fillStyle = glow;
+    context.fillRect(0, 0, 40, 40);
+    sparkSpriteCache[colorIndex] = sprite;
+    return sprite;
+  }
+
+  function getOrbSprite() {
+    if (sparkSpriteCache[3]) return sparkSpriteCache[3];
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 128;
+    const context = sprite.getContext("2d");
+    const glow = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+    glow.addColorStop(0, "rgba(255,255,248,1)");
+    glow.addColorStop(.14, "rgba(255,228,157,.98)");
+    glow.addColorStop(.38, "rgba(250,190,85,.54)");
+    glow.addColorStop(.7, "rgba(244,178,70,.12)");
+    glow.addColorStop(1, "rgba(244,178,70,0)");
+    context.fillStyle = glow;
+    context.fillRect(0, 0, 128, 128);
+    sparkSpriteCache[3] = sprite;
+    return sprite;
+  }
+
   const fireworksState = {
     shots: [],
+    particles: [],
     startTime: 0,
     active: false,
     frameId: 0,
-    endTime: 0
+    endTime: 0,
+    launchStart: .74,
+    launchDuration: 1,
+    fireworksStart: 1.74,
+    centerX: 0,
+    centerY: 0,
+    apexX: 0,
+    apexY: 0
   };
 
   function fitFireworksCanvas() {
@@ -1691,11 +1731,16 @@
     fireworksCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function drawFireworksFrame(now) {
-    if (!fireworksState.active) return;
-    const elapsed = (now - fireworksState.startTime) / 1000;
-    fireworksCtx.clearRect(0, 0, view.width, view.height);
-    fireworksCtx.save();
+  function orbPosition(progress) {
+    const eased = 1 - Math.pow(1 - clamp(progress, 0, 1), 2.15);
+    return {
+      x: lerp(fireworksState.centerX, fireworksState.apexX, eased)
+        + Math.sin(clamp(progress, 0, 1) * Math.PI) * -5,
+      y: lerp(fireworksState.centerY, fireworksState.apexY, eased)
+    };
+  }
+
+  function drawFireworkShots(elapsed) {
     for (const shot of fireworksState.shots) {
       const progress = (elapsed - shot.delay) / shot.duration;
       if (progress <= 0 || progress >= 1) continue;
@@ -1721,22 +1766,106 @@
       );
       fireworksCtx.restore();
     }
+  }
+
+  function drawWishSequenceFrame(now) {
+    if (!fireworksState.active) return;
+    const elapsed = (now - fireworksState.startTime) / 1000;
+    fireworksCtx.clearRect(0, 0, view.width, view.height);
+    fireworksCtx.save();
+
+    if (elapsed < fireworksState.fireworksStart) {
+      for (const spark of fireworksState.particles) {
+        const progress = (elapsed - spark.delay) / spark.duration;
+        if (progress <= 0 || progress >= 1) continue;
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const inverse = 1 - eased;
+        const x = inverse * inverse * spark.x
+          + 2 * inverse * eased * spark.controlX
+          + eased * eased * fireworksState.centerX;
+        const y = inverse * inverse * spark.y
+          + 2 * inverse * eased * spark.controlY
+          + eased * eased * fireworksState.centerY;
+        const fadeIn = smoothstep(0, .14, progress);
+        const fadeOut = 1 - smoothstep(.72, 1, progress);
+        const alpha = fadeIn * fadeOut;
+        const size = spark.size * (1 - eased * .64);
+        const sprite = getSparkSprite(spark.color);
+        const trailProgress = clamp(progress - .075, 0, 1);
+        const trailEased = 1 - Math.pow(1 - trailProgress, 3);
+        const trailInverse = 1 - trailEased;
+        const trailX = trailInverse * trailInverse * spark.x
+          + 2 * trailInverse * trailEased * spark.controlX
+          + trailEased * trailEased * fireworksState.centerX;
+        const trailY = trailInverse * trailInverse * spark.y
+          + 2 * trailInverse * trailEased * spark.controlY
+          + trailEased * trailEased * fireworksState.centerY;
+        fireworksCtx.globalAlpha = alpha * .42;
+        fireworksCtx.drawImage(
+          sprite,
+          trailX - size * 1.7,
+          trailY - size * 1.7,
+          size * 3.4,
+          size * 3.4
+        );
+        fireworksCtx.globalAlpha = alpha;
+        fireworksCtx.drawImage(sprite, x - size * .5, y - size * .5, size, size);
+      }
+
+      const appear = smoothstep(.1, .65, elapsed);
+      const orbSprite = getOrbSprite();
+      if (elapsed < fireworksState.launchStart) {
+        const size = 74 * appear;
+        fireworksCtx.globalAlpha = appear;
+        fireworksCtx.drawImage(
+          orbSprite,
+          fireworksState.centerX - size * .5,
+          fireworksState.centerY - size * .5,
+          size,
+          size
+        );
+      } else {
+        const launch = (elapsed - fireworksState.launchStart) / fireworksState.launchDuration;
+        for (let trailIndex = 6; trailIndex >= 1; trailIndex -= 1) {
+          const trailProgress = launch - trailIndex * .028;
+          if (trailProgress < 0) continue;
+          const point = orbPosition(trailProgress);
+          const size = lerp(84, 40, clamp(trailProgress, 0, 1)) * (1 - trailIndex * .09);
+          fireworksCtx.globalAlpha = .2 * (1 - trailIndex / 8);
+          fireworksCtx.drawImage(orbSprite, point.x - size * .5, point.y - size * .5, size, size);
+        }
+        const point = orbPosition(launch);
+        const size = lerp(86, 42, clamp(launch, 0, 1));
+        fireworksCtx.globalAlpha = 1;
+        fireworksCtx.drawImage(orbSprite, point.x - size * .5, point.y - size * .5, size, size);
+      }
+      if (elapsed >= fireworksState.launchStart) greetingMode.classList.add("is-light-launching");
+    } else {
+      greetingMode.classList.remove("is-light-launching");
+      greetingMode.classList.add("is-fireworks");
+      drawFireworkShots(elapsed - fireworksState.fireworksStart);
+    }
     fireworksCtx.restore();
+
     if (elapsed >= fireworksState.endTime) {
       fireworksCtx.clearRect(0, 0, view.width, view.height);
       fireworksState.active = false;
       return;
     }
-    fireworksState.frameId = requestAnimationFrame(drawFireworksFrame);
+    fireworksState.frameId = requestAnimationFrame(drawWishSequenceFrame);
   }
 
-  function launchFinalFireworks() {
+  function launchFinalFireworks(textRect) {
     const width = view.width;
     const small = width < 700;
     const mainSize = small ? Math.max(width * 1.48, 560) : Math.min(width * 1.12, 1180);
     getFireworkSprite(0);
     getFireworkSprite(1);
     getFireworkSprite(2);
+    getSparkSprite(0);
+    getSparkSprite(1);
+    getSparkSprite(2);
+    getOrbSprite();
     const bursts = [
       { x: .5, y: .31, size: mainSize, palette: 0, delay: 0, duration: 2.1, rotation: -8 },
       { x: .15, y: .39, size: small ? width * 1.04 : width * .48, palette: 1, delay: .09, duration: 1.8, rotation: 12 },
@@ -1750,17 +1879,43 @@
       { x: .77, y: .84, size: small ? width * .74 : width * .35, palette: 2, delay: .9, duration: 1.6, rotation: 13 }
     ];
     fireworksState.shots = reducedMotion ? bursts.slice(0, 4) : bursts;
+    fireworksState.centerX = clamp(textRect.left + textRect.width * .5, width * .25, width * .75);
+    fireworksState.centerY = clamp(textRect.top + textRect.height * .5, view.height * .35, view.height * .62);
+    fireworksState.apexX = width * .5;
+    fireworksState.apexY = view.height * .31;
+    fireworksState.launchStart = reducedMotion ? .2 : .74;
+    fireworksState.launchDuration = reducedMotion ? .24 : 1;
+    fireworksState.fireworksStart = fireworksState.launchStart + fireworksState.launchDuration;
+    fireworksState.particles.length = 0;
+    const particleCount = small ? 62 : 82;
+    for (let i = 0; i < particleCount; i += 1) {
+      const x = textRect.left + random() * textRect.width;
+      const y = textRect.top + random() * textRect.height;
+      const spread = small ? 74 : 130;
+      fireworksState.particles.push({
+        x,
+        y,
+        controlX: (x + fireworksState.centerX) * .5 + (random() - .5) * spread,
+        controlY: (y + fireworksState.centerY) * .5 + (random() - .5) * spread,
+        delay: random() * .2,
+        duration: .48 + random() * .28,
+        size: 9 + random() * 12,
+        color: i % 3
+      });
+    }
     fireworksState.startTime = performance.now();
-    fireworksState.endTime = Math.max(...fireworksState.shots.map(shot => shot.delay + shot.duration)) + .05;
+    fireworksState.endTime = fireworksState.fireworksStart
+      + Math.max(...fireworksState.shots.map(shot => shot.delay + shot.duration)) + .05;
     fireworksState.active = true;
     fireworksCanvas.dataset.burstCount = String(fireworksState.shots.length);
     cancelAnimationFrame(fireworksState.frameId);
-    fireworksState.frameId = requestAnimationFrame(drawFireworksFrame);
+    fireworksState.frameId = requestAnimationFrame(drawWishSequenceFrame);
   }
 
   function clearFireworks() {
     cancelAnimationFrame(fireworksState.frameId);
     fireworksState.shots.length = 0;
+    fireworksState.particles.length = 0;
     fireworksState.active = false;
     delete fireworksCanvas.dataset.burstCount;
     fireworksCtx.clearRect(0, 0, view.width, view.height);

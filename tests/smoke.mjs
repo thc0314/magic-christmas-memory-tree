@@ -344,6 +344,17 @@ try {
   }
 
   await waitFor("document.querySelector('#greetingMode').classList.contains('is-forming-light')", 6000);
+  const transitionFrameSample = await evaluate(`new Promise(resolve => {
+    let frames = 0;
+    const started = performance.now();
+    function sample(now) {
+      frames += 1;
+      if (now - started >= 450) resolve({ frames, duration: now - started });
+      else requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  })`);
+  await screenshot("09-text-to-light");
   await waitFor("document.querySelector('#greetingMode').classList.contains('is-light-launching')", 4000);
   await wait(320);
   await screenshot("09-light-launch");
@@ -406,7 +417,7 @@ try {
     || cleanupState.burstMetadata !== "") {
     throw new Error(`Firework cleanup failed: ${JSON.stringify(cleanupState)}`);
   }
-  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState, fireworkFrameSample, fireworkState, cleanupState })}`);
+  console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState, transitionFrameSample, fireworkFrameSample, fireworkState, cleanupState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {
