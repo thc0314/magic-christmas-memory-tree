@@ -28,7 +28,7 @@
   <meta itemprop="name" content="Magic Christmas · 把祝福送给你">
   <meta itemprop="description" content="轻触展开一片绿色记忆星系，把回忆卡片、礼物和圣诞祝福送给特别的 TA。">
   <meta itemprop="image" content="https://thc0314.github.io/magic-christmas-memory-tree/share-cover-green.jpg">
-  <link rel="stylesheet" href="styles.css?v=20261218w">
+  <link rel="stylesheet" href="styles.css?v=20261218x">
 </head>
 <body>
   <main id="app" data-phase="intro" data-expanded="false" data-greeting="false" data-dragging="false">
@@ -292,6 +292,10 @@
         <button class="modal-close" id="modalClose" type="button" aria-label="关闭">×</button>
         <div class="modal-photo-wrap">
           <img id="modalImage" src="" alt="" decoding="async">
+          <div class="modal-photo-status" id="modalPhotoStatus" role="status" aria-live="polite">
+            <i class="photo-spinner" aria-hidden="true"></i>
+            <span id="modalPhotoStatusText">回忆加载中…</span>
+          </div>
           <span class="photo-tape tape-left" aria-hidden="true"></span>
           <span class="photo-tape tape-right" aria-hidden="true"></span>
         </div>
@@ -368,6 +372,6 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script src="app.js?v=20261218w" defer></script>
+  <script src="app.js?v=20261218x" defer></script>
 </body>
 </html>

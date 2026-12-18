@@ -294,14 +294,14 @@ try {
 
   // —— 回忆卡片：树上只有标题文字（不挂图片，点开即出现、标题不截断），上传入口已移除 ——
   const memoryExpectations = [
-    { title: "A promise in silver", story: "挺好看的哈哈哈", src: "assets/memory-necklace.png", width: 1080, height: 1468 },
-    { title: "Sour & spicy fish", story: "小猫爱吃鱼", src: "assets/memory-fish.png", width: 1440, height: 1920 },
-    { title: "Hello, Yuexin Meow", story: "戴着黄帽子的月薪喵来报到，软乎乎地住进了我的日常。", src: "assets/memory-meow.jpg", width: 1240, height: 1756 },
-    { title: "Traces of Justice", story: "大银幕亮起《神探痕迹》，跟着一束光一路追到真相大白。", src: "assets/memory-movie.jpg", width: 1415, height: 2000 },
-    { title: "Too cute to eat", story: "烤得金黄的饼干上印着一张小狗笑脸，可爱得让人舍不得咬下去。", src: "assets/memory-cookie.png", width: 1344, height: 1792 },
-    { title: "Riding the waves", story: "八仙过海，各显神通；浪花溅上船头，好像我们也跟着去了一趟仙境。", src: "assets/memory-immortals.jpg", width: 2000, height: 1250 },
-    { title: "Three Kingdoms night", story: "挺适合收藏的", src: "assets/memory-sanguosha.jpg", width: 1672, height: 2000 },
-    { title: "Night walk by the lake", story: "湖边的步道被彩灯和灯笼点亮，晚风很轻，适合慢慢走、慢慢说。", src: "assets/memory-night-walk.jpg", width: 2000, height: 904 }
+    { title: "A promise in silver", story: "挺好看的哈哈哈", src: "assets/memory-necklace.jpg?v=2", width: 883, height: 1200 },
+    { title: "Sour & spicy fish", story: "小猫爱吃鱼", src: "assets/memory-fish.jpg?v=2", width: 900, height: 1200 },
+    { title: "Hello, Yuexin Meow", story: "戴着黄帽子的月薪喵来报到，软乎乎地住进了我的日常。", src: "assets/memory-meow.jpg?v=2", width: 847, height: 1200 },
+    { title: "Traces of Justice", story: "大银幕亮起《神探痕迹》，跟着一束光一路追到真相大白。", src: "assets/memory-movie.jpg?v=2", width: 849, height: 1200 },
+    { title: "Too cute to eat", story: "烤得金黄的饼干上印着一张小狗笑脸，可爱得让人舍不得咬下去。", src: "assets/memory-cookie.jpg?v=2", width: 900, height: 1200 },
+    { title: "Riding the waves", story: "八仙过海，各显神通；浪花溅上船头，好像我们也跟着去了一趟仙境。", src: "assets/memory-immortals.jpg?v=2", width: 1280, height: 800 },
+    { title: "Three Kingdoms night", story: "挺适合收藏的", src: "assets/memory-sanguosha.jpg?v=2", width: 1003, height: 1200 },
+    { title: "Night walk by the lake", story: "湖边的步道被彩灯和灯笼点亮，晚风很轻，适合慢慢走、慢慢说。", src: "assets/memory-night-walk.jpg?v=2", width: 1280, height: 579 }
   ];
   const galleryState = await evaluate(`(() => {
     const cards = [...document.querySelectorAll('.memory-card')];
@@ -348,6 +348,9 @@ try {
         naturalWidth: img.naturalWidth,
         naturalHeight: img.naturalHeight,
         objectFit: getComputedStyle(img).objectFit,
+        photoBusy: document.querySelector('#memoryModal').classList.contains('is-photo-loading') || document.querySelector('#memoryModal').classList.contains('is-photo-switching') || document.querySelector('#memoryModal').classList.contains('is-photo-error'),
+        statusVisibility: getComputedStyle(document.querySelector('#modalPhotoStatus')).visibility,
+        imgOpacity: getComputedStyle(img).opacity,
         panelInside: panel.left >= 0 && panel.right <= innerWidth && panel.top >= 0 && panel.bottom <= innerHeight,
         imageInside: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight && rect.width > 120 && rect.height > 120,
         imageRatio: rect.width / rect.height
@@ -361,6 +364,7 @@ try {
       || modalState.src !== expected.src
       || modalState.naturalWidth !== expected.width || modalState.naturalHeight !== expected.height
       || modalState.objectFit !== "contain"
+      || modalState.photoBusy || modalState.statusVisibility !== "hidden" || modalState.imgOpacity !== "1"
       || !modalState.panelInside || !modalState.imageInside
       || Math.abs(modalState.imageRatio - expectedRatio) > .03) {
       throw new Error(`Memory ${i + 1} modal failed: ${JSON.stringify({ modalState, expected })}`);

@@ -82,63 +82,64 @@
   ];
 
   // 八张回忆卡片：树上只显示标题（不依赖图片加载，点开即出现），
-  // 点开后弹层里展示未压缩的原始照片；width / height 是原图尺寸，用来在加载前就占好完整画幅。
+  // 点开后弹层里展示经过网页优化的完整照片（长边 1200px 左右，单张 50~240KB，保持原比例不裁切）；
+  // width / height 是图片尺寸，用来在加载完成前就按正确画幅占位。
   const memories = [
     {
       title: "A promise in silver",
       story: "挺好看的哈哈哈",
-      art: "assets/memory-necklace.png",
-      width: 1080,
-      height: 1468
+      art: "assets/memory-necklace.jpg?v=2",
+      width: 883,
+      height: 1200
     },
     {
       title: "Sour & spicy fish",
       story: "小猫爱吃鱼",
-      art: "assets/memory-fish.png",
-      width: 1440,
-      height: 1920
+      art: "assets/memory-fish.jpg?v=2",
+      width: 900,
+      height: 1200
     },
     {
       title: "Hello, Yuexin Meow",
       story: "戴着黄帽子的月薪喵来报到，软乎乎地住进了我的日常。",
-      art: "assets/memory-meow.jpg",
-      width: 1240,
-      height: 1756
+      art: "assets/memory-meow.jpg?v=2",
+      width: 847,
+      height: 1200
     },
     {
       title: "Traces of Justice",
       story: "大银幕亮起《神探痕迹》，跟着一束光一路追到真相大白。",
-      art: "assets/memory-movie.jpg",
-      width: 1415,
-      height: 2000
+      art: "assets/memory-movie.jpg?v=2",
+      width: 849,
+      height: 1200
     },
     {
       title: "Too cute to eat",
       story: "烤得金黄的饼干上印着一张小狗笑脸，可爱得让人舍不得咬下去。",
-      art: "assets/memory-cookie.png",
-      width: 1344,
-      height: 1792
+      art: "assets/memory-cookie.jpg?v=2",
+      width: 900,
+      height: 1200
     },
     {
       title: "Riding the waves",
       story: "八仙过海，各显神通；浪花溅上船头，好像我们也跟着去了一趟仙境。",
-      art: "assets/memory-immortals.jpg",
-      width: 2000,
-      height: 1250
+      art: "assets/memory-immortals.jpg?v=2",
+      width: 1280,
+      height: 800
     },
     {
       title: "Three Kingdoms night",
       story: "挺适合收藏的",
-      art: "assets/memory-sanguosha.jpg",
-      width: 1672,
-      height: 2000
+      art: "assets/memory-sanguosha.jpg?v=2",
+      width: 1003,
+      height: 1200
     },
     {
       title: "Night walk by the lake",
       story: "湖边的步道被彩灯和灯笼点亮，晚风很轻，适合慢慢走、慢慢说。",
-      art: "assets/memory-night-walk.jpg",
-      width: 2000,
-      height: 904
+      art: "assets/memory-night-walk.jpg?v=2",
+      width: 1280,
+      height: 579
     }
   ];
 
@@ -1161,31 +1162,75 @@
   // ————— 照片弹层 —————
   let memoryFocusBeforeModal = null;
   const memoryPreloads = [];
+  let memoryPreloadIndex = 0;
+  const loadedMemoryArt = new Set();
+  const modalImage = $("#modalImage");
+  const modalPhotoStatus = $("#modalPhotoStatus");
+  const modalPhotoStatusText = $("#modalPhotoStatusText");
+
+  function setMemoryPhotoLoading(loading) {
+    memoryModal.classList.toggle("is-photo-loading", loading);
+    if (loading) {
+      memoryModal.classList.remove("is-photo-error");
+      modalPhotoStatusText.textContent = "回忆加载中…";
+    }
+  }
+
+  // 后台按顺序逐张预载，避免慢网络下一次并发下载全部照片，把正在看的那张也拖慢。
+  function preloadNextMemory() {
+    if (memoryPreloadIndex >= memories.length) return;
+    const memory = memories[memoryPreloadIndex++];
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => {
+      loadedMemoryArt.add(memory.art);
+      preloadNextMemory();
+    };
+    image.onerror = preloadNextMemory;
+    image.src = memory.art;
+    memoryPreloads.push(image);
+  }
 
   function preloadMemories() {
     if (memoryPreloads.length) return;
-    memories.forEach(memory => {
-      const image = new Image();
-      image.decoding = "async";
-      image.src = memory.art;
-      memoryPreloads.push(image);
-    });
+    preloadNextMemory();
   }
 
   function renderMemory(index) {
     state.memory = (index + memories.length) % memories.length;
     const memory = memories[state.memory];
-    const image = $("#modalImage");
-    if (image.getAttribute("src") !== memory.art) {
-      image.src = memory.art;
-      image.alt = memory.title;
-    }
-    // 按原图比例撑开画幅，完整显示整张照片，不裁切、不变形。
+    const image = modalImage;
     image.style.aspectRatio = `${memory.width} / ${memory.height}`;
     memoryModal.classList.toggle("is-portrait", memory.height > memory.width);
     $("#memoryTitle").textContent = memory.title;
     $("#memoryStory").textContent = memory.story;
     $("#modalNumber").textContent = `MEMORY ${String(state.memory + 1).padStart(2, "0")}`;
+    if (image.getAttribute("src") !== memory.art) {
+      // 切换照片时立即隐藏上一张；没预载过的照片显示“加载中”，不会出现每张都像同一张图的错觉。
+      memoryModal.classList.remove("is-photo-error");
+      memoryModal.classList.add("is-photo-switching");
+      setMemoryPhotoLoading(!loadedMemoryArt.has(memory.art));
+      image.alt = memory.title;
+      image.src = memory.art;
+      if (image.complete && image.naturalWidth > 0) {
+        loadedMemoryArt.add(memory.art);
+        memoryModal.classList.remove("is-photo-loading", "is-photo-switching");
+      }
+    } else if (!(image.complete && image.naturalWidth > 0)) {
+      memoryModal.classList.add("is-photo-switching");
+      setMemoryPhotoLoading(!loadedMemoryArt.has(memory.art));
+    } else {
+      memoryModal.classList.remove("is-photo-loading", "is-photo-switching", "is-photo-error");
+    }
+  }
+
+  function retryMemoryPhoto() {
+    if (!memoryModal.classList.contains("is-photo-error")) return;
+    const memory = memories[state.memory];
+    const base = memory.art.split("&retry=")[0];
+    memoryModal.classList.add("is-photo-switching");
+    setMemoryPhotoLoading(true);
+    modalImage.src = `${base}&retry=${Date.now()}`;
   }
 
   function openMemory(index) {
@@ -1919,6 +1964,20 @@
     $("#modalBackdrop").addEventListener("click", closeMemory);
     $("#memoryPrev").addEventListener("click", () => changeMemory(-1));
     $("#memoryNext").addEventListener("click", () => changeMemory(1));
+    modalImage.addEventListener("load", () => {
+      const src = modalImage.getAttribute("src");
+      if (!src) return;
+      loadedMemoryArt.add(src);
+      loadedMemoryArt.add(src.split("&retry=")[0]);
+      memoryModal.classList.remove("is-photo-loading", "is-photo-switching", "is-photo-error");
+    });
+    modalImage.addEventListener("error", () => {
+      if (!modalImage.getAttribute("src")) return;
+      memoryModal.classList.remove("is-photo-loading", "is-photo-switching");
+      memoryModal.classList.add("is-photo-error");
+      modalPhotoStatusText.textContent = "照片加载失败 · 点击重试";
+    });
+    modalPhotoStatus.addEventListener("click", retryMemoryPhoto);
 
     $("#aboutBtn").addEventListener("click", openSheet);
     $("#sheetClose").addEventListener("click", closeSheet);
