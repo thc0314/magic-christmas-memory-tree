@@ -27,9 +27,10 @@
   const magicStage = $("#magicStage");
   const starCanvas = $("#starCanvas");
   const treeCanvas = $("#treeCanvas");
-  const fireworksStage = $("#fireworksStage");
+  const fireworksCanvas = $("#fireworksCanvas");
   const starCtx = starCanvas.getContext("2d");
   const treeCtx = treeCanvas.getContext("2d");
+  const fireworksCtx = fireworksCanvas.getContext("2d");
   const objectsLayer = $("#objectsLayer");
   const treeHit = $("#treeHit");
   const modeName = $("#modeName");
@@ -1237,14 +1238,17 @@
     if (!greetingMode.classList.contains("is-final-wish")
       || greetingMode.classList.contains("is-merging")) return;
     greetingMode.classList.add("is-forming-light");
+    getFireworkSprite(0);
+    getFireworkSprite(1);
+    getFireworkSprite(2);
     scheduleWishTask(() => {
       greetingMode.classList.add("is-light-launching");
-    }, reducedMotion ? 30 : 1080);
+    }, reducedMotion ? 25 : 760);
     scheduleWishTask(() => {
       greetingMode.classList.remove("is-light-launching");
       greetingMode.classList.add("is-fireworks");
       launchFinalFireworks();
-    }, reducedMotion ? 60 : 2260);
+    }, reducedMotion ? 55 : 1740);
   }
 
   function startWishMerge() {
@@ -1280,7 +1284,7 @@
       wishIndex.textContent = "✦";
       updateWishProgress();
       playChime("expand");
-      scheduleWishTask(startWishLightSequence, reducedMotion ? 80 : 1800);
+      scheduleWishTask(startWishLightSequence, reducedMotion ? 45 : 900);
     }, reducedMotion ? 90 : 1460);
   }
 
@@ -1553,6 +1557,7 @@
     window.addEventListener("resize", () => {
       fitCanvas(starCanvas, starCtx);
       fitCanvas(treeCanvas, treeCtx);
+      fitFireworksCanvas();
       syncComposerViewport();
     });
     if (window.visualViewport) {
@@ -1665,23 +1670,64 @@
       context.arc(Math.cos(angle) * radius, Math.sin(angle) * radius, size, 0, TAU);
       context.fill();
     }
-    fireworkSpriteCache[paletteIndex] = `url("${sprite.toDataURL("image/png")}")`;
+    fireworkSpriteCache[paletteIndex] = sprite;
     return fireworkSpriteCache[paletteIndex];
   }
 
-  function addFireworkBurst({ x, y, size, palette, delay, duration, rotation = 0 }) {
-    const burst = document.createElement("i");
-    burst.className = "firework-burst";
-    burst.style.setProperty("--x", `${x}%`);
-    burst.style.setProperty("--y", `${y}%`);
-    burst.style.setProperty("--size", `${Math.round(size)}px`);
-    burst.style.setProperty("--sprite", getFireworkSprite(palette));
-    burst.style.setProperty("--delay", `${delay}s`);
-    burst.style.setProperty("--duration", `${duration}s`);
-    burst.style.setProperty("--rot-start", `${rotation}deg`);
-    burst.style.setProperty("--rot-mid", `${rotation + 10}deg`);
-    burst.style.setProperty("--rot-end", `${rotation + 24}deg`);
-    fireworksStage.appendChild(burst);
+  const fireworksState = {
+    shots: [],
+    startTime: 0,
+    active: false,
+    frameId: 0,
+    endTime: 0
+  };
+
+  function fitFireworksCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    fireworksCanvas.width = Math.round(view.width * dpr);
+    fireworksCanvas.height = Math.round(view.height * dpr);
+    fireworksCanvas.style.width = `${view.width}px`;
+    fireworksCanvas.style.height = `${view.height}px`;
+    fireworksCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawFireworksFrame(now) {
+    if (!fireworksState.active) return;
+    const elapsed = (now - fireworksState.startTime) / 1000;
+    fireworksCtx.clearRect(0, 0, view.width, view.height);
+    fireworksCtx.save();
+    for (const shot of fireworksState.shots) {
+      const progress = (elapsed - shot.delay) / shot.duration;
+      if (progress <= 0 || progress >= 1) continue;
+      const grow = 1 - Math.pow(1 - progress, 3);
+      const fade = progress < .12
+        ? progress / .12
+        : 1 - smoothstep(.62, 1, progress);
+      const size = shot.size * (.04 + grow * .96);
+      const rotation = (shot.rotation + progress * 24) * Math.PI / 180;
+      fireworksCtx.save();
+      fireworksCtx.translate(shot.x * view.width, shot.y * view.height);
+      fireworksCtx.rotate(rotation);
+      fireworksCtx.globalAlpha = fade;
+      fireworksCtx.drawImage(fireworkSpriteCache[shot.palette], -size * .5, -size * .5, size, size);
+      fireworksCtx.rotate(23 * Math.PI / 180);
+      fireworksCtx.globalAlpha = fade * .54;
+      fireworksCtx.drawImage(
+        fireworkSpriteCache[shot.palette],
+        -size * .34,
+        -size * .34,
+        size * .68,
+        size * .68
+      );
+      fireworksCtx.restore();
+    }
+    fireworksCtx.restore();
+    if (elapsed >= fireworksState.endTime) {
+      fireworksCtx.clearRect(0, 0, view.width, view.height);
+      fireworksState.active = false;
+      return;
+    }
+    fireworksState.frameId = requestAnimationFrame(drawFireworksFrame);
   }
 
   function launchFinalFireworks() {
@@ -1692,26 +1738,32 @@
     getFireworkSprite(1);
     getFireworkSprite(2);
     const bursts = [
-      { x: 50, y: 31, size: mainSize, palette: 0, delay: 0, duration: 2.1, rotation: -8 },
-      { x: 15, y: 39, size: small ? width * 1.04 : width * .48, palette: 1, delay: .12, duration: 1.8, rotation: 12 },
-      { x: 84, y: 36, size: small ? width * 1.08 : width * .5, palette: 2, delay: .25, duration: 1.85, rotation: -14 },
-      { x: 64, y: 18, size: small ? width * .86 : width * .38, palette: 1, delay: .4, duration: 1.7, rotation: 9 },
-      { x: 31, y: 17, size: small ? width * .78 : width * .36, palette: 0, delay: .54, duration: 1.7, rotation: -11 },
-      { x: 8, y: 67, size: small ? width * .82 : width * .36, palette: 2, delay: .68, duration: 1.65, rotation: 17 },
-      { x: 91, y: 68, size: small ? width * .88 : width * .4, palette: 0, delay: .82, duration: 1.7, rotation: -16 },
-      { x: 50, y: 60, size: small ? width * .9 : width * .48, palette: 1, delay: .96, duration: 1.75, rotation: 6 },
-      { x: 24, y: 84, size: small ? width * .72 : width * .34, palette: 0, delay: 1.1, duration: 1.6, rotation: -9 },
-      { x: 77, y: 84, size: small ? width * .74 : width * .35, palette: 2, delay: 1.23, duration: 1.6, rotation: 13 }
+      { x: .5, y: .31, size: mainSize, palette: 0, delay: 0, duration: 2.1, rotation: -8 },
+      { x: .15, y: .39, size: small ? width * 1.04 : width * .48, palette: 1, delay: .09, duration: 1.8, rotation: 12 },
+      { x: .84, y: .36, size: small ? width * 1.08 : width * .5, palette: 2, delay: .18, duration: 1.85, rotation: -14 },
+      { x: .64, y: .18, size: small ? width * .86 : width * .38, palette: 1, delay: .28, duration: 1.7, rotation: 9 },
+      { x: .31, y: .17, size: small ? width * .78 : width * .36, palette: 0, delay: .38, duration: 1.7, rotation: -11 },
+      { x: .08, y: .67, size: small ? width * .82 : width * .36, palette: 2, delay: .48, duration: 1.65, rotation: 17 },
+      { x: .91, y: .68, size: small ? width * .88 : width * .4, palette: 0, delay: .58, duration: 1.7, rotation: -16 },
+      { x: .5, y: .6, size: small ? width * .9 : width * .48, palette: 1, delay: .68, duration: 1.75, rotation: 6 },
+      { x: .24, y: .84, size: small ? width * .72 : width * .34, palette: 0, delay: .79, duration: 1.6, rotation: -9 },
+      { x: .77, y: .84, size: small ? width * .74 : width * .35, palette: 2, delay: .9, duration: 1.6, rotation: 13 }
     ];
-    if (reducedMotion) {
-      bursts.slice(0, 4).forEach(burst => addFireworkBurst(burst));
-    } else {
-      bursts.forEach(addFireworkBurst);
-    }
+    fireworksState.shots = reducedMotion ? bursts.slice(0, 4) : bursts;
+    fireworksState.startTime = performance.now();
+    fireworksState.endTime = Math.max(...fireworksState.shots.map(shot => shot.delay + shot.duration)) + .05;
+    fireworksState.active = true;
+    fireworksCanvas.dataset.burstCount = String(fireworksState.shots.length);
+    cancelAnimationFrame(fireworksState.frameId);
+    fireworksState.frameId = requestAnimationFrame(drawFireworksFrame);
   }
 
   function clearFireworks() {
-    fireworksStage.replaceChildren();
+    cancelAnimationFrame(fireworksState.frameId);
+    fireworksState.shots.length = 0;
+    fireworksState.active = false;
+    delete fireworksCanvas.dataset.burstCount;
+    fireworksCtx.clearRect(0, 0, view.width, view.height);
   }
 
   let previousTime = performance.now();
@@ -1759,6 +1811,7 @@
   function init() {
     fitCanvas(starCanvas, starCtx);
     fitCanvas(treeCanvas, treeCtx);
+    fitFireworksCanvas();
     buildDistantSnow();
     buildWorldObjects();
     setupDraggableCards();

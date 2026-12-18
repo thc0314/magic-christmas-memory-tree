@@ -360,31 +360,37 @@ try {
     requestAnimationFrame(sample);
   })`);
   const fireworkState = await evaluate(`(() => {
-    const bursts = [...document.querySelectorAll('.firework-burst')];
-    let visibleBursts = 0;
-    let minX = innerWidth;
+    const canvas = document.querySelector('#fireworksCanvas');
+    const context = canvas.getContext('2d');
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let litSamples = 0;
+    let minX = canvas.width;
     let maxX = 0;
-    let minY = innerHeight;
+    let minY = canvas.height;
     let maxY = 0;
-    for (const burst of bursts) {
-      if (parseFloat(getComputedStyle(burst).opacity) < .08) continue;
-      visibleBursts += 1;
-      const rect = burst.getBoundingClientRect();
-      minX = Math.min(minX, Math.max(0, rect.left));
-      maxX = Math.max(maxX, Math.min(innerWidth, rect.right));
-      minY = Math.min(minY, Math.max(0, rect.top));
-      maxY = Math.max(maxY, Math.min(innerHeight, rect.bottom));
+    const stride = 12;
+    for (let i = 3; i < pixels.length; i += stride * 4) {
+      if (pixels[i] > 12) {
+        litSamples += 1;
+        const pixel = Math.floor((i - 3) / 4);
+        const x = pixel % canvas.width;
+        const y = Math.floor(pixel / canvas.width);
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
     }
     return {
-      burstCount: bursts.length,
-      visibleBursts,
+      burstCount: Number(canvas.dataset.burstCount || 0),
+      litSamples,
       active: document.querySelector('#greetingMode').classList.contains('is-fireworks'),
-      spanX: (maxX - minX) / innerWidth,
-      spanY: (maxY - minY) / innerHeight
+      spanX: (maxX - minX) / canvas.width,
+      spanY: (maxY - minY) / canvas.height
     };
   })()`);
   if (!fireworkState.active || fireworkState.burstCount < 10
-    || fireworkState.visibleBursts < 7
+    || fireworkState.litSamples < 80
     || fireworkState.spanX < .85 || fireworkState.spanY < .6) {
     throw new Error(`Fireworks did not render: ${JSON.stringify(fireworkState)}`);
   }
@@ -393,9 +399,11 @@ try {
   await wait(650);
   const cleanupState = await evaluate(`({
     greeting: document.querySelector('#app').dataset.greeting,
-    fireworksLeft: document.querySelectorAll('.firework-burst').length
+    fireworksActive: document.querySelector('#greetingMode').classList.contains('is-fireworks'),
+    burstMetadata: document.querySelector('#fireworksCanvas').dataset.burstCount || ''
   })`);
-  if (cleanupState.greeting !== "false" || cleanupState.fireworksLeft !== 0) {
+  if (cleanupState.greeting !== "false" || cleanupState.fireworksActive
+    || cleanupState.burstMetadata !== "") {
     throw new Error(`Firework cleanup failed: ${JSON.stringify(cleanupState)}`);
   }
   console.log(`state: ${JSON.stringify({ introFlow, treeFrameSample, tapState, expandedState, uploadState, wishPageState, composerState, finalState, fireworkFrameSample, fireworkState, cleanupState })}`);
