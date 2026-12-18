@@ -1093,7 +1093,6 @@
   const PRELUDE_FLY_END = 3.9;
   const PRELUDE_DURATION = 7.4;
   const PRELUDE_RING_TIMES = [5.25, 6.1, 6.85];
-  const PRELUDE_RIBBON_LIFE = .82;
   const preludeLayer = $("#prelude");
   const preludeCanvas = $("#preludeCanvas");
   const preludeCtx = preludeCanvas.getContext("2d");
@@ -1115,7 +1114,6 @@
     sparkAcc: 0,
     trailCount: 0,
     ringIndex: 0,
-    ribbon: [],
     trail: [],
     sparks: [],
     rings: [],
@@ -1805,67 +1803,35 @@
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
 
-      // 拖尾光带：每帧在雪橇尾部取一个点，用最近一小段轨迹连成一条渐细渐淡的金色光带。
+      // 零零散散的金粉尾迹：不拖连续光带，而是在雪橇身后不规则地洒落大小不一的星芒与小光点。
       const spineX = x + (-252 * cos - 6 * sin) * scale;
       const spineY = y + (-252 * sin + 6 * cos) * scale;
-      preludeState.ribbon.push({ x: spineX, y: spineY, age: 0 });
-
-      // 沿光带洒落清晰的四角星芒与金粉小点，偶尔夹一颗柔光球做氛围。
       preludeState.trailAcc += dt;
-      while (preludeState.trailAcc >= .04) {
-        preludeState.trailAcc -= .04;
+      while (preludeState.trailAcc >= .07) {
+        preludeState.trailAcc -= .07;
         const emit = preludeState.trailCount++;
-        const kind = emit % 10 === 6 ? 2 : emit % 2 === 0 ? 0 : 1;
-        const offset = (preludeRandom() - .5) * 26 * unit;
+        if (emit % 11 === 5) continue;
+        const kind = emit % 12 === 7 ? 2 : emit % 3 === 0 ? 0 : 1;
+        const spread = (preludeRandom() - .5) * (kind === 0 ? 82 : 58) * unit;
+        const back = preludeRandom() * 52 * unit;
         preludeState.trail.push({
-          x: spineX - cos * 22 * unit - sin * offset + cos * 40 * unit * (preludeRandom() - .5),
-          y: spineY - sin * 22 * unit + cos * offset + 8 + preludeRandom() * 10 * unit,
-          vx: -cos * (18 + preludeRandom() * 34) - 6 + (preludeRandom() - .5) * 10,
-          vy: -sin * (14 + preludeRandom() * 24) + 6 + preludeRandom() * 12,
-          age: preludeRandom() * .12,
-          life: kind === 2 ? .55 + preludeRandom() * .3 : kind === 0 ? .95 + preludeRandom() * .8 : .8 + preludeRandom() * 1.0,
-          size: kind === 0 ? (7 + preludeRandom() * 9) * unit : kind === 2 ? (22 + preludeRandom() * 14) * unit : 1.5 + preludeRandom() * 1.8,
+          x: spineX - cos * (8 + back) * unit - sin * spread,
+          y: spineY - sin * (8 + back) * unit + cos * spread + 6 + preludeRandom() * 14 * unit,
+          vx: -cos * (8 + preludeRandom() * 26) - 4 + (preludeRandom() - .5) * 16,
+          vy: -sin * (6 + preludeRandom() * 16) + 4 + preludeRandom() * 16,
+          age: 0,
+          life: kind === 2 ? .5 + preludeRandom() * .3 : kind === 0 ? 1.0 + preludeRandom() * 1.0 : .9 + preludeRandom() * 1.1,
+          size: kind === 0 ? (4.5 + preludeRandom() * 10) * unit : kind === 2 ? (18 + preludeRandom() * 12) * unit : 1.3 + preludeRandom() * 1.6,
           rot: preludeRandom() * Math.PI,
-          spin: (preludeRandom() - .5) * 3.4,
+          spin: (preludeRandom() - .5) * 2.6,
           color: preludeRandom() < .45 ? 0 : (preludeRandom() < .5 ? 1 : 2),
           kind
         });
       }
     }
 
-    const unit = W < 700 ? Math.min(W * .92, 360) / 360 : Math.min(W * .42, 560) / 360;
-
-    // 更新并绘制金色光带：外层暖金 + 内芯亮白，越靠后越细越淡
-    const ribbon = preludeState.ribbon;
-    for (let i = ribbon.length - 1; i >= 0; i -= 1) {
-      ribbon[i].age += dt;
-      if (ribbon[i].age >= PRELUDE_RIBBON_LIFE) ribbon.splice(i, 1);
-    }
     c.save();
     c.globalCompositeOperation = "lighter";
-    c.lineCap = "round";
-    c.lineJoin = "round";
-    for (let i = 1; i < ribbon.length; i += 1) {
-      const a = ribbon[i - 1];
-      const b = ribbon[i];
-      const k = clamp(1 - b.age / PRELUDE_RIBBON_LIFE, 0, 1);
-      if (k <= .02) continue;
-      const taper = Math.pow(k, .85);
-      c.globalAlpha = Math.pow(k, 1.15) * .34;
-      c.strokeStyle = "#f7c56e";
-      c.lineWidth = 10.5 * unit * taper + .8;
-      c.beginPath();
-      c.moveTo(a.x, a.y);
-      c.lineTo(b.x, b.y);
-      c.stroke();
-      c.globalAlpha = Math.pow(k, 1.25) * .94;
-      c.strokeStyle = "#fff3cf";
-      c.lineWidth = 3.4 * unit * taper + .5;
-      c.beginPath();
-      c.moveTo(a.x, a.y);
-      c.lineTo(b.x, b.y);
-      c.stroke();
-    }
     // 柔光球（少量氛围）
     for (const s of preludeState.trail) {
       s.age += dt;
@@ -2137,7 +2103,6 @@
     if (!preludeState.stars.length) buildPreludeStars();
     if (!preludeState.santaSprite) preludeState.santaSprite = createPreludeSantaSprite();
     if (!preludeState.moonSprite) preludeState.moonSprite = createPreludeMoonSprite();
-    preludeState.ribbon.length = 0;
     preludeState.trail.length = 0;
     preludeState.sparks.length = 0;
     preludeState.rings.length = 0;
