@@ -1089,10 +1089,12 @@
   }
 
   // ————— 开场前奏：圣诞老人和驯鹿划过夜空，镜头聚焦到一颗星，星星越来越亮后衔接开场页 —————
+  // 前 3.4 秒是「小屋看窗外 + 镜头推向天空」，之后衔接原来的圣诞老人划过夜空与聚星动画。
+  const PRELUDE_SKY_OFFSET = 3.4;
   const PRELUDE_FLY_START = .3;
   const PRELUDE_FLY_END = 3.9;
-  const PRELUDE_DURATION = 7.4;
-  const PRELUDE_RING_TIMES = [5.25, 6.1, 6.85];
+  const PRELUDE_DURATION = 7.4 + PRELUDE_SKY_OFFSET;
+  const PRELUDE_RING_TIMES = [5.25, 6.1, 6.85].map(value => value + PRELUDE_SKY_OFFSET);
   const preludeLayer = $("#prelude");
   const preludeCanvas = $("#preludeCanvas");
   const preludeCtx = preludeCanvas.getContext("2d");
@@ -1114,6 +1116,7 @@
     sparkAcc: 0,
     trailCount: 0,
     ringIndex: 0,
+    snow: [],
     trail: [],
     sparks: [],
     rings: [],
@@ -1902,10 +1905,577 @@
     }
   }
 
+  function buildPreludeSnow() {
+    const count = view.width < 700 ? 60 : 100;
+    preludeState.snow = Array.from({ length: count }, () => ({
+      x: preludeRandom(),
+      y: preludeRandom(),
+      r: 1.2 + preludeRandom() * 2.4,
+      speed: .04 + preludeRandom() * .085,
+      sway: .6 + preludeRandom() * 1.6,
+      phase: preludeRandom() * TAU
+    }));
+  }
+
+  // 开头场景里的绿色小家伙：圣诞帽、粉色腮红、半眯的眼睛看向窗外，一只手叉腰、一只手竖起手指。
+  function drawPreludeCharacter(c, cx, footY, size, t) {
+    const s = size / 248;
+    const bob = Math.sin(t * 2.2) * 2.4;
+    const blinkCycle = t % 2.9;
+    const blinking = blinkCycle > 2.6 && blinkCycle < 2.8;
+    const line = "#0d1512";
+    c.save();
+    c.translate(cx, footY + bob);
+    c.scale(s, s);
+
+    // 双腿与小脚（黑色描边 + 薄荷绿填充）
+    const legPath = out => {
+      c.beginPath();
+      c.moveTo(0, -64);
+      c.lineTo(0, -16);
+      c.quadraticCurveTo(0, -6, out * 20, -6);
+    };
+    [-22, 22].forEach((lx, i) => {
+      const out = i === 0 ? -1 : 1;
+      c.save();
+      c.translate(lx, 0);
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.strokeStyle = line;
+      c.lineWidth = 19;
+      legPath(out);
+      c.stroke();
+      c.strokeStyle = "#57dfa2";
+      c.lineWidth = 9;
+      legPath(out);
+      c.stroke();
+      c.restore();
+    });
+
+    // 身体：蓬松的云朵状绿色团子
+    c.save();
+    c.lineJoin = "round";
+    const lobes = 12;
+    const rx = 74;
+    const ry = 64;
+    const cy = -124;
+    const pt = (angle, k) => [Math.cos(angle) * rx * k, cy + Math.sin(angle) * ry * k];
+    let start = pt(-Math.PI / 2, .9);
+    c.beginPath();
+    c.moveTo(start[0], start[1]);
+    for (let i = 0; i < lobes; i += 1) {
+      const a0 = -Math.PI / 2 + i * TAU / lobes;
+      const peak = pt(a0 + TAU / lobes / 2, 1.07);
+      const valley = pt(a0 + TAU / lobes, .9);
+      c.quadraticCurveTo(peak[0], peak[1], valley[0], valley[1]);
+    }
+    c.closePath();
+    const bodyGrad = c.createLinearGradient(0, cy - ry, 0, cy + ry);
+    bodyGrad.addColorStop(0, "#72ecb6");
+    bodyGrad.addColorStop(1, "#45d193");
+    c.fillStyle = bodyGrad;
+    c.fill();
+    c.strokeStyle = line;
+    c.lineWidth = 7;
+    c.stroke();
+    c.restore();
+
+    // 左臂叉腰
+    c.save();
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    const leftArm = () => {
+      c.beginPath();
+      c.moveTo(-56, -124);
+      c.quadraticCurveTo(-86, -112, -74, -92);
+      c.quadraticCurveTo(-66, -80, -46, -86);
+    };
+    c.strokeStyle = line;
+    c.lineWidth = 15;
+    leftArm();
+    c.stroke();
+    c.strokeStyle = "#57dfa2";
+    c.lineWidth = 6;
+    leftArm();
+    c.stroke();
+    c.fillStyle = line;
+    c.beginPath();
+    c.arc(-44, -86, 12, 0, TAU);
+    c.fill();
+    c.fillStyle = "#57dfa2";
+    c.beginPath();
+    c.arc(-44, -86, 5.5, 0, TAU);
+    c.fill();
+    c.restore();
+
+    // 眼睛：半眯着，瞳孔靠右，望着窗外的夜空
+    const eye = (x, y, tilt) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(tilt);
+      if (blinking) {
+        c.strokeStyle = line;
+        c.lineWidth = 6;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(-15, 0);
+        c.quadraticCurveTo(0, 4, 15, -1);
+        c.stroke();
+      } else {
+        const eyePath = () => {
+          c.beginPath();
+          c.moveTo(-16, -5);
+          c.lineTo(16, -5);
+          c.quadraticCurveTo(14, 8, 0, 9);
+          c.quadraticCurveTo(-13, 8, -16, -5);
+          c.closePath();
+        };
+        c.fillStyle = "#f4f8f2";
+        eyePath();
+        c.fill();
+        c.save();
+        eyePath();
+        c.clip();
+        c.fillStyle = line;
+        c.beginPath();
+        c.arc(7, 1.5, 5.6, 0, TAU);
+        c.fill();
+        c.restore();
+        c.strokeStyle = line;
+        c.lineWidth = 5;
+        c.lineJoin = "round";
+        eyePath();
+        c.stroke();
+        c.lineWidth = 6.5;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(-19, -6);
+        c.lineTo(19, -7);
+        c.stroke();
+      }
+      c.restore();
+    };
+    eye(-27, -146, -.06);
+    eye(24, -148, .05);
+
+    // 眉毛（一高一低的小得意）
+    c.strokeStyle = line;
+    c.lineWidth = 5;
+    c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(-42, -166);
+    c.quadraticCurveTo(-28, -172, -14, -167);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(12, -171);
+    c.quadraticCurveTo(26, -175, 40, -168);
+    c.stroke();
+
+    // 鼻子
+    c.beginPath();
+    c.moveTo(0, -148);
+    c.quadraticCurveTo(3, -132, -2, -128);
+    c.quadraticCurveTo(-6, -124, 0, -122);
+    c.quadraticCurveTo(8, -120, 12, -128);
+    c.stroke();
+
+    // 粉色腮红
+    [[-46, -118], [46, -118]].forEach(([x, y]) => {
+      c.fillStyle = "#ff64ad";
+      c.strokeStyle = line;
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(x, y, 17, 0, TAU);
+      c.fill();
+      c.stroke();
+    });
+
+    // 粉色嘴唇
+    c.save();
+    c.lineJoin = "round";
+    c.fillStyle = "#ff70b8";
+    c.strokeStyle = line;
+    c.lineWidth = 5;
+    c.beginPath();
+    c.moveTo(-24, -96);
+    c.quadraticCurveTo(-12, -108, 0, -100);
+    c.quadraticCurveTo(12, -108, 24, -96);
+    c.quadraticCurveTo(0, -86, -24, -96);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(-22, -94);
+    c.quadraticCurveTo(0, -76, 22, -94);
+    c.quadraticCurveTo(0, -88, -22, -94);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(-21, -94);
+    c.lineTo(21, -94);
+    c.stroke();
+    c.restore();
+
+    // 圣诞帽：红帽身 + 白毛帽檐 + 垂下的绒球
+    c.save();
+    c.lineJoin = "round";
+    c.fillStyle = "#e0261f";
+    c.beginPath();
+    c.moveTo(-56, -178);
+    c.bezierCurveTo(-52, -218, -6, -250, 44, -238);
+    c.bezierCurveTo(70, -232, 86, -214, 88, -196);
+    c.bezierCurveTo(88, -176, 78, -160, 66, -152);
+    c.bezierCurveTo(56, -168, 28, -182, -56, -178);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "rgba(120,16,12,.28)";
+    c.beginPath();
+    c.moveTo(60, -230);
+    c.bezierCurveTo(84, -218, 92, -196, 88, -180);
+    c.bezierCurveTo(82, -190, 74, -212, 60, -230);
+    c.closePath();
+    c.fill();
+    const brim = [[-54, -172, 19], [-34, -181, 20], [-10, -186, 21], [14, -186, 20], [34, -181, 18]];
+    c.fillStyle = "#f8f5ef";
+    brim.forEach(([x, y, r]) => {
+      c.beginPath();
+      c.arc(x, y, r, 0, TAU);
+      c.fill();
+    });
+    c.fillStyle = "rgba(170,170,166,.35)";
+    brim.forEach(([x, y, r]) => {
+      c.beginPath();
+      c.arc(x + 2, y + r * .55, r * .5, 0, TAU);
+      c.fill();
+    });
+    c.fillStyle = "#f8f5ef";
+    c.beginPath();
+    c.arc(70, -150, 21, 0, TAU);
+    c.fill();
+    c.fillStyle = "rgba(170,170,166,.32)";
+    c.beginPath();
+    c.arc(74, -143, 12, 0, TAU);
+    c.fill();
+    c.restore();
+
+    // 右臂抬起、竖起手指（画在帽子之后，露在身体右侧）
+    c.save();
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    const rightArm = () => {
+      c.beginPath();
+      c.moveTo(56, -110);
+      c.quadraticCurveTo(92, -106, 94, -120);
+      c.lineTo(92, -140);
+      c.moveTo(92, -140);
+      c.lineTo(90, -160);
+    };
+    c.strokeStyle = line;
+    c.lineWidth = 15;
+    rightArm();
+    c.stroke();
+    c.strokeStyle = "#57dfa2";
+    c.lineWidth = 6;
+    rightArm();
+    c.stroke();
+    c.restore();
+
+    c.restore();
+  }
+
+  // 开头场景：暖灯小屋，小家伙站在窗边看窗外的夜空；镜头随后推向窗外的天空。
+  function drawPreludeRoom(c, t, W, H) {
+    const camP = smoothstep(1.85, 3.42, t);
+    const alpha = 1 - smoothstep(2.9, 3.42, t);
+    if (alpha <= .01) return;
+    const wx0 = W * .42;
+    const wx1 = W * .985;
+    const wy0 = H * .105;
+    const wy1 = H * .615;
+    const wcx = (wx0 + wx1) / 2;
+    const wcy = (wy0 + wy1) / 2;
+    const zoom = 1 + smoothstep(0, 1.85, t) * .05 + Math.pow(camP, 2.4) * 5.6;
+    const floorY = H * .775;
+
+    c.save();
+    c.globalAlpha = clamp(alpha, 0, 1);
+    c.translate(wcx, wcy);
+    c.scale(zoom, zoom);
+    c.translate(-wcx, -wcy);
+
+    // —— 墙面（用 evenodd 挖出窗洞，露出后面的夜空）——
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, W, H);
+    c.rect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+    c.clip("evenodd");
+    const wallGrad = c.createLinearGradient(0, 0, 0, H);
+    wallGrad.addColorStop(0, "#17473e");
+    wallGrad.addColorStop(.62, "#0f342e");
+    wallGrad.addColorStop(1, "#0a2723");
+    c.fillStyle = wallGrad;
+    c.fillRect(0, 0, W, H);
+    c.fillStyle = "rgba(255,236,190,.04)";
+    for (let x = 8; x < W; x += 36) c.fillRect(x, 0, 13, H);
+    // 护墙板与腰线
+    c.fillStyle = "#0b2925";
+    c.fillRect(0, H * .69, W, floorY - H * .69);
+    c.fillStyle = "rgba(255,226,170,.1)";
+    c.fillRect(0, H * .69, W, 2.5);
+    c.fillStyle = "rgba(255,226,170,.05)";
+    for (let x = 18; x < W; x += 62) c.fillRect(x, H * .7, 2, floorY - H * .7);
+    c.fillStyle = "#071c19";
+    c.fillRect(0, floorY - 10, W, 10);
+    c.restore();
+
+    // —— 地板 ——
+    c.fillStyle = "#3a2417";
+    c.fillRect(0, floorY, W, H - floorY);
+    const floorGrad = c.createLinearGradient(0, floorY, 0, H);
+    floorGrad.addColorStop(0, "#3f2819");
+    floorGrad.addColorStop(1, "#1c100a");
+    c.fillStyle = floorGrad;
+    c.fillRect(0, floorY, W, H - floorY);
+    c.strokeStyle = "rgba(0,0,0,.32)";
+    c.lineWidth = 2;
+    [.82, .885, .945].forEach(f => {
+      c.beginPath();
+      c.moveTo(0, H * f);
+      c.lineTo(W, H * f);
+      c.stroke();
+    });
+    c.strokeStyle = "rgba(255,220,170,.05)";
+    [.825, .89, .95].forEach(f => {
+      c.beginPath();
+      c.moveTo(0, H * f);
+      c.lineTo(W, H * f);
+      c.stroke();
+    });
+    // 地毯
+    c.fillStyle = "rgba(146,48,44,.5)";
+    c.beginPath();
+    c.ellipse(W * .3, H * .9, W * .34, H * .055, 0, 0, TAU);
+    c.fill();
+    c.strokeStyle = "rgba(244,206,130,.3)";
+    c.lineWidth = 3;
+    c.beginPath();
+    c.ellipse(W * .3, H * .9, W * .29, H * .045, 0, 0, TAU);
+    c.stroke();
+
+    // —— 墙上小相框与搁板 ——
+    const pfX = W * .055;
+    const pfY = H * .3;
+    const pfW = Math.min(W * .15, 130);
+    const pfH = pfW * 1.15;
+    c.fillStyle = "#caa46c";
+    c.fillRect(pfX, pfY, pfW, pfH);
+    c.fillStyle = "#0d2f3a";
+    c.fillRect(pfX + pfW * .08, pfY + pfH * .08, pfW * .84, pfH * .84);
+    c.fillStyle = "#1c5a4c";
+    c.beginPath();
+    c.moveTo(pfX + pfW * .5, pfY + pfH * .24);
+    c.lineTo(pfX + pfW * .74, pfY + pfH * .72);
+    c.lineTo(pfX + pfW * .26, pfY + pfH * .72);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#f4d48c";
+    c.beginPath();
+    c.arc(pfX + pfW * .5, pfY + pfH * .22, 3.4, 0, TAU);
+    c.fill();
+    c.fillStyle = "#6b4d2f";
+    c.fillRect(pfX - 10, pfY + pfH + 6, pfW + 20, 6);
+
+    // —— 一串暖色小灯 ——
+    const lightA = [-10, H * .11];
+    const lightC = [W * .19, H * .21];
+    const lightB = [W * .415, H * .07];
+    const qPoint = u => [
+      (1 - u) * (1 - u) * lightA[0] + 2 * (1 - u) * u * lightC[0] + u * u * lightB[0],
+      (1 - u) * (1 - u) * lightA[1] + 2 * (1 - u) * u * lightC[1] + u * u * lightB[1]
+    ];
+    c.strokeStyle = "rgba(16,14,10,.8)";
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(lightA[0], lightA[1]);
+    c.quadraticCurveTo(lightC[0], lightC[1], lightB[0], lightB[1]);
+    c.stroke();
+    const bulbColors = ["#ffd98a", "#ffb46a", "#ffe7b0", "#ff9d7a", "#ffd98a", "#ffc27a"];
+    for (let i = 0; i < 6; i += 1) {
+      const [bx, by] = qPoint(.12 + i * .15);
+      const flick = .75 + .25 * Math.sin(t * 3.2 + i * 1.7);
+      const glow = c.createRadialGradient(bx, by + 8, 0, bx, by + 8, 22);
+      glow.addColorStop(0, `rgba(255,206,120,${(.55 * flick).toFixed(3)})`);
+      glow.addColorStop(1, "rgba(255,206,120,0)");
+      c.fillStyle = glow;
+      c.beginPath();
+      c.arc(bx, by + 8, 22, 0, TAU);
+      c.fill();
+      c.fillStyle = bulbColors[i];
+      c.beginPath();
+      c.ellipse(bx, by + 9, 4.4, 5.8, 0, 0, TAU);
+      c.fill();
+    }
+
+    // —— 窗框 ——
+    const frameColor = "#b08e5c";
+    const frameHi = "#dcc190";
+    const fW = Math.max(12, W * .022);
+    c.fillStyle = frameColor;
+    c.fillRect(wx0 - fW, wy0 - fW, (wx1 - wx0) + fW * 2, fW);
+    c.fillRect(wx0 - fW, wy0, fW, wy1 - wy0);
+    c.fillRect(wx1, wy0, fW, wy1 - wy0);
+    c.fillRect(wx0 - fW, wy1, (wx1 - wx0) + fW * 2, fW);
+    c.fillStyle = frameHi;
+    c.fillRect(wx0 - fW, wy0 - fW, (wx1 - wx0) + fW * 2, 2.5);
+    c.fillStyle = "rgba(0,0,0,.25)";
+    c.fillRect(wx0, wy1 - 2.5, wx1 - wx0, 2.5);
+    // 十字窗棂
+    const mW = Math.max(7, W * .012);
+    const midX = wx0 + (wx1 - wx0) * .52;
+    const midY = wy1 - (wy1 - wy0) * .42;
+    c.fillStyle = frameColor;
+    c.fillRect(midX - mW / 2, wy0, mW, wy1 - wy0);
+    c.fillRect(wx0, midY - mW / 2, wx1 - wx0, mW);
+    c.fillStyle = frameHi;
+    c.fillRect(midX - mW / 2, wy0, 1.6, wy1 - wy0);
+    c.fillRect(wx0, midY - mW / 2, wx1 - wx0, 1.6);
+    // 窗台
+    const sillH = Math.max(12, H * .017);
+    c.fillStyle = "#c9a672";
+    c.fillRect(wx0 - fW - 8, wy1 + fW - 2, (wx1 - wx0) + fW * 2 + 16, sillH);
+    c.fillStyle = "rgba(0,0,0,.28)";
+    c.fillRect(wx0 - fW - 8, wy1 + fW + sillH - 2, (wx1 - wx0) + fW * 2 + 16, 4);
+    c.fillStyle = "#e9cf9a";
+    c.beginPath();
+    c.arc(midX, midY, 5, 0, TAU);
+    c.fill();
+
+    // —— 窗帘杆与红窗帘 ——
+    const rodY = wy0 - fW - Math.max(10, H * .014);
+    c.strokeStyle = "#c79a52";
+    c.lineWidth = 5;
+    c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(wx0 - fW - W * .09, rodY);
+    c.lineTo(wx1 + fW + W * .04, rodY);
+    c.stroke();
+    c.fillStyle = "#e8c47c";
+    c.beginPath();
+    c.arc(wx0 - fW - W * .095, rodY, 7, 0, TAU);
+    c.fill();
+    const curtainW = Math.max(46, W * .115);
+    const curtainTop = rodY + 2;
+    const curtainBottom = wy1 + fW + H * .03;
+    const drawCurtain = side => {
+      const edge = side === "left" ? wx0 - fW + 6 : wx1 + fW - 6;
+      const dir = side === "left" ? -1 : 1;
+      const height = curtainBottom - curtainTop;
+      c.save();
+      c.fillStyle = "#a8332f";
+      c.beginPath();
+      c.moveTo(edge, curtainTop);
+      c.lineTo(edge + dir * curtainW, curtainTop);
+      c.bezierCurveTo(
+        edge + dir * curtainW * 1.04, curtainTop + height * .45,
+        edge + dir * curtainW * .42, curtainTop + height * .58,
+        edge + dir * curtainW * .5, curtainBottom
+      );
+      c.lineTo(edge + dir * curtainW * .06, curtainBottom);
+      c.bezierCurveTo(
+        edge - dir * curtainW * .02, curtainTop + height * .5,
+        edge + dir * curtainW * .12, curtainTop + height * .3,
+        edge, curtainTop
+      );
+      c.closePath();
+      c.fill();
+      c.strokeStyle = "rgba(70,12,14,.4)";
+      c.lineWidth = 2.4;
+      for (let i = 1; i <= 3; i += 1) {
+        const fx = edge + dir * curtainW * (i / 4.4);
+        c.beginPath();
+        c.moveTo(fx, curtainTop + 4);
+        c.quadraticCurveTo(fx + dir * 6, curtainTop + height * .4, fx - dir * 8, curtainTop + height * .56);
+        c.stroke();
+      }
+      const tieY = curtainTop + height * .62;
+      c.strokeStyle = "#e8c47c";
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(edge - dir * 4, tieY);
+      c.quadraticCurveTo(edge + dir * curtainW * .3, tieY + 9, edge + dir * curtainW * .62, tieY - 3);
+      c.stroke();
+      c.restore();
+    };
+    drawCurtain("left");
+    drawCurtain("right");
+
+    // —— 窗台上的小盆栽与蜡烛 ——
+    const sillY = wy1 + fW + 2;
+    const potX = wx1 - (wx1 - wx0) * .36;
+    c.fillStyle = "#b5664a";
+    c.beginPath();
+    c.moveTo(potX - 14, sillY - 20);
+    c.lineTo(potX + 14, sillY - 20);
+    c.lineTo(potX + 10, sillY);
+    c.lineTo(potX - 10, sillY);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#5cc98a";
+    [[-12, -16, -.7], [0, -22, 0], [12, -16, .7], [-6, -30, -.35], [7, -32, .3]].forEach(([dx, dy, rot]) => {
+      c.save();
+      c.translate(potX + dx, sillY - 20 + dy);
+      c.rotate(rot);
+      c.beginPath();
+      c.ellipse(0, -6, 5.5, 13, 0, 0, TAU);
+      c.fill();
+      c.restore();
+    });
+    const candleX = wx1 - (wx1 - wx0) * .12;
+    const candleGlow = c.createRadialGradient(candleX, sillY - 36, 0, candleX, sillY - 36, 66);
+    candleGlow.addColorStop(0, "rgba(255,206,120,.55)");
+    candleGlow.addColorStop(1, "rgba(255,206,120,0)");
+    c.fillStyle = candleGlow;
+    c.beginPath();
+    c.arc(candleX, sillY - 36, 66, 0, TAU);
+    c.fill();
+    c.fillStyle = "#f2e6c8";
+    c.fillRect(candleX - 6, sillY - 24, 12, 24);
+    c.fillStyle = "#ffd98a";
+    c.beginPath();
+    c.ellipse(candleX, sillY - 32, 5, 10, 0, 0, TAU);
+    c.fill();
+    c.fillStyle = "#fff6d8";
+    c.beginPath();
+    c.ellipse(candleX, sillY - 30, 2.4, 5.5, 0, 0, TAU);
+    c.fill();
+
+    // —— 地板上的小礼物盒 ——
+    const box = (bx, by, bw, bh, col, rib) => {
+      c.fillStyle = col;
+      c.fillRect(bx, by, bw, bh);
+      c.fillStyle = rib;
+      c.fillRect(bx + bw * .5 - bw * .09, by, bw * .18, bh);
+      c.fillRect(bx, by + bh * .3, bw, bh * .14);
+      c.fillStyle = "rgba(255,255,255,.16)";
+      c.fillRect(bx, by, bw, bh * .12);
+    };
+    box(W * .04, H * .865, W * .075, H * .052, "#b8453f", "#f2cc82");
+    box(W * .1, H * .878, W * .06, H * .043, "#2f7f62", "#f2cc82");
+    box(W * .72, H * .872, W * .085, H * .056, "#c9964c", "#b8453f");
+
+    // —— 小家伙站在窗边，看着窗外的夜空 ——
+    const charH = Math.min(W * .9, H * .42);
+    drawPreludeCharacter(c, W * .3, H * .94, charH, t);
+
+    c.restore();
+  }
+
   function drawPreludeFrame(now) {
     if (!state.preludeActive) return;
     const rawT = Math.max(0, (now - preludeState.startTime) / 1000);
     const t = Math.min(rawT, PRELUDE_DURATION);
+    const ts = Math.max(0, t - PRELUDE_SKY_OFFSET);
     const dt = Math.min(.05, Math.max(.001, (now - preludeState.lastTime) / 1000));
     preludeState.lastTime = now;
     const c = preludeCtx;
@@ -1913,9 +2483,9 @@
     const H = view.height;
     const tx = W * .5;
     const ty = preludeStarY();
-    const endMix = smoothstep(5.0, PRELUDE_DURATION, t);
-    const push = smoothstep(3.4, 5.9, t);
-    const starPower = Math.pow(smoothstep(3.4, PRELUDE_DURATION, t), 1.55);
+    const endMix = smoothstep(5.0, 7.4, ts);
+    const push = smoothstep(3.4, 5.9, ts);
+    const starPower = Math.pow(smoothstep(3.4, 7.4, ts), 1.55);
 
     // 1) 夜空底色：末段渐变为开场页的墨绿 + 暖金，衔接更自然
     const sky = c.createLinearGradient(0, 0, 0, H);
@@ -1999,11 +2569,28 @@
     }
     c.restore();
 
-    // 5) 雪橇、圣诞老人、驯鹿与金色尾迹
-    updateAndDrawPreludeSanta(c, t, dt, W, H);
+    // 4.5) 窗外的小雪（镜头推近星星时淡出）
+    const snowFade = 1 - smoothstep(PRELUDE_SKY_OFFSET + 2.0, PRELUDE_SKY_OFFSET + 3.2, t);
+    if (snowFade > .01) {
+      c.save();
+      c.fillStyle = "#eaf6ff";
+      for (const flake of preludeState.snow) {
+        flake.y += flake.speed * dt;
+        const fx = flake.x * W + Math.sin(t * flake.sway + flake.phase) * 14;
+        const fy = (((flake.y % 1) + 1) % 1) * H;
+        c.globalAlpha = (.5 + .5 * Math.pow(Math.sin(t * 1.3 + flake.phase), 2)) * snowFade;
+        c.beginPath();
+        c.arc(fx, fy, flake.r, 0, TAU);
+        c.fill();
+      }
+      c.restore();
+    }
+
+    // 5) 雪橇、圣诞老人、驯鹿与散落的星尘
+    updateAndDrawPreludeSanta(c, ts, dt, W, H);
 
     // 6) 目标星迸出的星屑
-    if (t >= 5.1 && t < PRELUDE_DURATION) {
+    if (ts >= 5.1 && ts < 7.4) {
       preludeState.sparkAcc += dt * 46;
       while (preludeState.sparkAcc >= 1) {
         preludeState.sparkAcc -= 1;
@@ -2067,11 +2654,11 @@
     }
 
     // 8) 目标星：先轻轻闪烁，镜头聚焦后越来越大、越来越亮
-    const twinkle = .84 + .16 * Math.sin(t * (3.2 + starPower * 8));
+    const twinkle = .84 + .16 * Math.sin(ts * (3.2 + starPower * 8));
     const core = 1.8 + starPower * 12.5 * twinkle;
     const glowRadius = 18 + starPower * H * .32;
-    const flare = smoothstep(4.3, PRELUDE_DURATION, t);
-    drawPreludeStar(c, tx, ty, core, glowRadius, flare, .88 + .12 * twinkle, t);
+    const flare = smoothstep(4.3, 7.4, ts);
+    drawPreludeStar(c, tx, ty, core, glowRadius, flare, .88 + .12 * twinkle, ts);
     if (endMix > .01) {
       c.save();
       c.globalCompositeOperation = "lighter";
@@ -2083,6 +2670,9 @@
       c.fillRect(0, 0, W, H);
       c.restore();
     }
+
+    // 9) 开头的小屋与看窗外的小家伙；镜头推向窗外天空时淡出
+    if (t < 3.44) drawPreludeRoom(c, t, W, H);
 
     if (rawT >= PRELUDE_DURATION) {
       finishPrelude(false);
@@ -2101,6 +2691,7 @@
     state.preludeActive = true;
     fitCanvas(preludeCanvas, preludeCtx);
     if (!preludeState.stars.length) buildPreludeStars();
+    if (!preludeState.snow.length) buildPreludeSnow();
     if (!preludeState.santaSprite) preludeState.santaSprite = createPreludeSantaSprite();
     if (!preludeState.moonSprite) preludeState.moonSprite = createPreludeMoonSprite();
     preludeState.trail.length = 0;

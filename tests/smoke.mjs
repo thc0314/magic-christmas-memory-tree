@@ -117,8 +117,8 @@ try {
   if (preludeBoot.canvasW < testWidth - 1 || preludeBoot.canvasH < testHeight - 1 || !preludeBoot.introHidden) {
     throw new Error(`Prelude boot failed: ${JSON.stringify(preludeBoot)}`);
   }
-  await wait(1750);
-  await screenshot("00-prelude-santa");
+  await wait(1700);
+  await screenshot("00-prelude-room");
   const preludeFlight = await evaluate(`(() => {
     const canvas = document.querySelector('#preludeCanvas');
     const ctx = canvas.getContext('2d');
@@ -139,9 +139,11 @@ try {
   if (preludeFlight.playing !== "playing" || preludeFlight.lit < 500 || preludeFlight.warm < 4) {
     throw new Error(`Prelude flight frame failed: ${JSON.stringify(preludeFlight)}`);
   }
-  await wait(4600);
-  await screenshot("00b-prelude-star");
-  await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 8000);
+  await wait(2800);
+  await screenshot("00b-prelude-santa");
+  await wait(4200);
+  await screenshot("00c-prelude-star");
+  await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 9000);
   await wait(1050);
   await screenshot("01-intro");
   const preludeEnd = await evaluate(`({
@@ -816,7 +818,7 @@ try {
   await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 4000);
   const skipMs = Date.now() - skipStarted;
   await wait(1050);
-  await screenshot("00c-prelude-skipped");
+  await screenshot("00d-prelude-skipped");
   const preludeSkipState = await evaluate(`({
     prelude: document.querySelector('#app').dataset.prelude,
     introVisible: getComputedStyle(document.querySelector('#intro')).visibility === 'visible' && Number(getComputedStyle(document.querySelector('#intro')).opacity) > .9,
