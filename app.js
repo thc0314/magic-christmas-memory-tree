@@ -1,0 +1,1163 @@
+(() => {
+  "use strict";
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const lerp = (from, to, amount) => from + (to - from) * amount;
+  const easeInOut = value => value < .5
+    ? 4 * value * value * value
+    : 1 - Math.pow(-2 * value + 2, 3) / 2;
+  const smoothstep = (a, b, value) => {
+    const x = clamp((value - a) / (b - a), 0, 1);
+    return x * x * (3 - 2 * x);
+  };
+  const TAU = Math.PI * 2;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const app = $("#app");
+  const intro = $("#intro");
+  const magicStage = $("#magicStage");
+  const starCanvas = $("#starCanvas");
+  const treeCanvas = $("#treeCanvas");
+  const starCtx = starCanvas.getContext("2d");
+  const treeCtx = treeCanvas.getContext("2d");
+  const objectsLayer = $("#objectsLayer");
+  const treeHit = $("#treeHit");
+  const modeName = $("#modeName");
+  const expansionRange = $("#expansionRange");
+  const expansionValue = $("#expansionValue");
+  const expandBtn = $("#expandBtn");
+  const expandBtnText = $("#expandBtnText");
+  const zoomValue = $("#zoomValue");
+  const greetingMode = $("#greetingMode");
+  const wishText = $("#wishText");
+  const wishSubtext = $("#wishSubtext");
+  const wishIndex = $("#wishIndex");
+  const memoryModal = $("#memoryModal");
+  const aboutSheet = $("#aboutSheet");
+  const toast = $("#toast");
+  const photoInput = $("#photoInput");
+  const soundBtn = $("#soundBtn");
+
+  const memories = [
+    {
+      title: "A night in the cabin",
+      story: "雪落得很轻，木屋里却亮着整个冬天最暖的光。",
+      art: "assets/memory-cabin.svg"
+    },
+    {
+      title: "A walk through the city",
+      story: "街灯一盏盏亮起，我们把平常的夜晚走成了节日。",
+      art: "assets/memory-city.svg"
+    },
+    {
+      title: "The way home",
+      story: "路的尽头总有一扇窗，为晚归的人留着一盏灯。",
+      art: "assets/memory-road.svg"
+    },
+    {
+      title: "Cozy moments",
+      story: "火炉噼啪作响，时间在热可可的香气里慢慢停下来。",
+      art: "assets/memory-fire.svg"
+    },
+    {
+      title: "Around the table",
+      story: "杯盘轻轻相碰，想念的人刚好都坐在身旁。",
+      art: "assets/memory-table.svg"
+    },
+    {
+      title: "Winter stars",
+      story: "窗外是安静的雪，窗内装着说不完的愿望。",
+      art: "assets/memory-window.svg"
+    },
+    {
+      title: "Under the tree",
+      story: "礼物会拆开，但准备惊喜时的那份期待一直留了下来。",
+      art: "assets/memory-gifts.svg"
+    },
+    {
+      title: "First snow",
+      story: "第一场雪来的时候，我们都不约而同地抬起了头。",
+      art: "assets/memory-snow.svg"
+    }
+  ];
+
+  const wishes = [
+    {
+      text: "May your Christmas be filled with joy, happiness, and warm holiday cheer.",
+      subtext: "A season of peace, love, and beautiful memories."
+    },
+    {
+      text: "Wishing you quiet wonder, bright laughter, and a heart full of peace.",
+      subtext: "May every little light bring something lovely your way."
+    },
+    {
+      text: "May this season bring you home to the people, places, and moments you love.",
+      subtext: "Here’s to warm nights, open hearts, and a bright new year."
+    }
+  ];
+
+  const state = {
+    phase: "intro",
+    progress: 0,
+    target: 0,
+    zoom: 1,
+    reveal: 0,
+    rotation: 0,
+    velocity: 0,
+    pointerRotationOffset: 0,
+    dragging: false,
+    greeting: false,
+    wish: 0,
+    memory: 0,
+    modalOpen: false,
+    sheetOpen: false,
+    sound: true,
+    wasExpandedBeforeGreeting: false,
+    lastFocus: null
+  };
+
+  const view = {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    dpr: 1
+  };
+
+  function mulberry32(seed) {
+    return () => {
+      let value = seed += 0x6D2B79F5;
+      value = Math.imul(value ^ value >>> 15, value | 1);
+      value ^= value + Math.imul(value ^ value >>> 7, value | 61);
+      return ((value ^ value >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  const random = mulberry32(241225);
+
+  // ————— Canvas 与星空 —————
+  function fitCanvas(canvas, context) {
+    view.width = window.innerWidth;
+    view.height = window.innerHeight;
+    view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(view.width * view.dpr);
+    canvas.height = Math.round(view.height * view.dpr);
+    canvas.style.width = `${view.width}px`;
+    canvas.style.height = `${view.height}px`;
+    context.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  }
+
+  function buildDistantSnow() {
+    const layer = $("#distantSnow");
+    const fragment = document.createDocumentFragment();
+    for (let i = 0; i < 34; i++) {
+      const star = document.createElement("span");
+      star.style.left = `${random() * 100}%`;
+      star.style.top = `${random() * 62}%`;
+      star.style.setProperty("--s", `${.8 + random() * 2.5}px`);
+      star.style.setProperty("--a", `${.28 + random() * .66}`);
+      star.style.setProperty("--d", `${2.5 + random() * 4.5}s`);
+      star.style.setProperty("--delay", `${-random() * 5}s`);
+      fragment.appendChild(star);
+    }
+    layer.appendChild(fragment);
+  }
+
+  const skyParticles = Array.from({ length: 145 }, () => ({
+    x: random(),
+    y: random(),
+    size: .55 + random() * 2.2,
+    alpha: .2 + random() * .7,
+    twinkle: .4 + random() * 1.9,
+    drift: .4 + random() * 1.5,
+    phase: random() * TAU,
+    special: random() > .9
+  }));
+
+  function drawSky(time) {
+    const { width, height } = view;
+    starCtx.clearRect(0, 0, width, height);
+    const magic = state.phase === "magic";
+    const greeting = state.greeting;
+
+    for (const star of skyParticles) {
+      let x = star.x * width;
+      let y = star.y * height;
+
+      if (magic) {
+        const driftSpeed = reducedMotion ? 0 : star.drift * (greeting ? 7 : 10);
+        x += Math.sin(time * .18 + star.phase) * 14;
+        y = (star.y * height + time * driftSpeed) % height;
+      }
+
+      const pulse = .55 + .45 * Math.sin(time * star.twinkle + star.phase);
+      const alpha = star.alpha * pulse * (magic ? .68 : .88);
+      starCtx.beginPath();
+      starCtx.arc(x, y, star.size * (magic && star.special ? 1.28 : 1), 0, TAU);
+      starCtx.fillStyle = greeting
+        ? `rgba(255, 239, 190, ${alpha})`
+        : magic
+          ? `rgba(214, 255, 237, ${alpha})`
+          : `rgba(221, 237, 255, ${alpha})`;
+      starCtx.fill();
+      if (star.special) {
+        starCtx.fillStyle = greeting
+          ? `rgba(255, 229, 164, ${alpha * .22})`
+          : magic
+            ? `rgba(148, 246, 206, ${alpha * .22})`
+            : `rgba(170, 208, 255, ${alpha * .22})`;
+        starCtx.beginPath();
+        starCtx.arc(x, y, star.size * 4.5, 0, TAU);
+        starCtx.fill();
+      }
+    }
+  }
+
+  // ————— 圣诞树粒子 —————
+  const treeParticles = Array.from({ length: view.width < 700 ? 3100 : 5200 }, (_, index) => {
+    const t = Math.pow(random(), .72);
+    const radiusRatio = Math.sqrt(random());
+    return {
+      t,
+      radiusRatio,
+      angle: random() * TAU,
+      heightAngle: random() * TAU,
+      size: .52 + random() * 1.42,
+      front: random(),
+      drift: .12 + random() * .26,
+      scatter: .72 + random() * 1.75,
+      phase: random() * TAU,
+      luster: .42 + random() * .58,
+      color: index % 11 === 0
+        ? "244,229,171"
+        : index % 3 === 0
+          ? "125,235,188"
+          : index % 3 === 1
+            ? "210,255,229"
+            : "50,166,119"
+    };
+  });
+
+  function treeGeometry() {
+    const treeHeight = Math.min(view.width * .72, view.height * .56, 450) * state.zoom;
+    const baseRadius = Math.min(view.width * .145, 134) * state.zoom;
+    return {
+      centerX: view.width / 2,
+      centerY: view.height * .515,
+      treeHeight,
+      baseRadius,
+      compactScale: treeHeight / 450
+    };
+  }
+
+  function drawGlowStar(context, x, y, size, alpha) {
+    context.save();
+    context.globalAlpha = alpha;
+    const glow = context.createRadialGradient(x, y, 0, x, y, size * 3.4);
+    glow.addColorStop(0, "rgba(255,247,208,.96)");
+    glow.addColorStop(.16, "rgba(255,223,146,.72)");
+    glow.addColorStop(.48, "rgba(255,205,105,.18)");
+    glow.addColorStop(1, "rgba(255,205,105,0)");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(x, y, size * 3.4, 0, TAU);
+    context.fill();
+
+    context.translate(x, y);
+    context.fillStyle = "#ffe8ae";
+    context.shadowColor = "#ffe0a0";
+    context.shadowBlur = size * 1.2;
+    context.beginPath();
+    for (let point = 0; point < 10; point++) {
+      const angle = -Math.PI / 2 + point * Math.PI / 5;
+      const radius = point % 2 === 0 ? size : size * .42;
+      const px = Math.cos(angle) * radius;
+      const py = Math.sin(angle) * radius;
+      if (point === 0) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    }
+    context.closePath();
+    context.fill();
+    context.restore();
+  }
+
+  function drawRibbons(context, geometry, progress, time) {
+    const { centerX, centerY, baseRadius, treeHeight, compactScale } = geometry;
+    const heightFactor = lerp(1, .61, progress);
+    const widthFactor = lerp(1, 1.07, progress);
+    const colors = [
+      "rgba(255,238,188,.88)",
+      "rgba(179,55,52,.9)",
+      "rgba(234,194,112,.92)",
+      "rgba(250,239,205,.82)",
+      "rgba(200,67,57,.83)"
+    ];
+
+    context.save();
+    context.lineCap = "round";
+    for (let i = 0; i < 5; i++) {
+      const loop = i / 4;
+      const yOffset = lerp(-.27, .31, loop) * treeHeight * heightFactor;
+      const spiral = .2 + loop * .12;
+      const rx = baseRadius * widthFactor * lerp(1.16, 2.83, progress) * (1 - spiral * .07);
+      const ry = baseRadius * lerp(.28, .19, progress) * (1 + loop * .11);
+      const rotation = (progress * (i % 2 ? -1 : 1) * (.43 + i * .06)) + Math.sin(time * .24 + i) * .035;
+      const start = -2.74 + i * .58 + progress * (i % 2 ? 1.2 : -1.05);
+      const end = start + Math.PI * (1.15 + loop * .27);
+
+      context.save();
+      context.translate(centerX, centerY + yOffset);
+      context.rotate(rotation);
+      context.beginPath();
+      context.ellipse(0, 0, rx, ry, 0, start, end);
+      context.strokeStyle = colors[i];
+      context.lineWidth = Math.max(2.2, (3.4 - loop * .35) * compactScale);
+      context.globalAlpha = lerp(.76, .64, progress) * (.75 + state.reveal * .25);
+      context.shadowColor = i === 1 || i === 4 ? "rgba(123,22,22,.42)" : "rgba(255,219,146,.42)";
+      context.shadowBlur = 5 * compactScale;
+      context.stroke();
+      context.restore();
+    }
+    context.restore();
+  }
+
+  function drawMagicTree(time) {
+    const context = treeCtx;
+    const { width, height } = view;
+    context.clearRect(0, 0, width, height);
+    if (state.phase !== "magic") return;
+
+    const geometry = treeGeometry();
+    const { centerX, centerY, treeHeight, baseRadius, compactScale } = geometry;
+    const progress = easeInOut(state.progress);
+    const heightFactor = lerp(1, .61, progress);
+    const widthFactor = lerp(1, 1.07, progress);
+    const reveal = smoothstep(0, 1, state.reveal);
+    const rotation = state.rotation + state.pointerRotationOffset;
+
+    // 柔软树形底色，散开时逐渐让位给粒子星云。
+    context.save();
+    const coneAlpha = (1 - smoothstep(.1, .88, progress)) * .38 * reveal;
+    if (coneAlpha > .01) {
+      const cone = context.createLinearGradient(
+        centerX,
+        centerY - treeHeight * .5 * heightFactor,
+        centerX,
+        centerY + treeHeight * .5 * heightFactor
+      );
+      cone.addColorStop(0, "rgba(27,122,86,.12)");
+      cone.addColorStop(.46, `rgba(22,115,80,${.5 * coneAlpha})`);
+      cone.addColorStop(1, "rgba(5,62,48,.08)");
+      context.fillStyle = cone;
+      context.beginPath();
+      context.moveTo(centerX, centerY - treeHeight * .51 * heightFactor);
+      context.quadraticCurveTo(
+        centerX + baseRadius * .47 * widthFactor,
+        centerY - treeHeight * .02 * heightFactor,
+        centerX + baseRadius * widthFactor,
+        centerY + treeHeight * .47 * heightFactor
+      );
+      context.quadraticCurveTo(
+        centerX,
+        centerY + treeHeight * .55 * heightFactor,
+        centerX - baseRadius * widthFactor,
+        centerY + treeHeight * .47 * heightFactor
+      );
+      context.quadraticCurveTo(
+        centerX - baseRadius * .47 * widthFactor,
+        centerY - treeHeight * .02 * heightFactor,
+        centerX,
+        centerY - treeHeight * .51 * heightFactor
+      );
+      context.fill();
+    }
+    context.restore();
+
+    drawRibbons(context, geometry, progress, time);
+
+    const swirlAmount = Math.sin(Math.PI * progress);
+    for (const particle of treeParticles) {
+      const theta = particle.angle + rotation + time * particle.drift * (.16 + progress * .5);
+      const coneRadius = particle.t * baseRadius * particle.radiusRatio;
+      const depth = Math.cos(theta);
+      const perspective = 1 + depth * .065;
+      const treeX = Math.sin(theta) * coneRadius * perspective * widthFactor;
+      const treeY = (-.47 + particle.t * .94) * treeHeight * heightFactor
+        + Math.cos(theta) * coneRadius * .027;
+
+      const scatterTheta = particle.heightAngle + rotation * .58 + time * particle.drift * (.38 + progress * .55);
+      const scatterRadius = baseRadius * particle.scatter * (1 + progress * .4);
+      const targetX = Math.cos(scatterTheta) * scatterRadius * 1.48;
+      const targetY = Math.sin(scatterTheta) * scatterRadius * .64
+        + Math.sin(time * particle.drift + particle.phase) * 7 * progress;
+      const swirlX = Math.sin(Math.PI * progress) * Math.cos(scatterTheta) * baseRadius * .44;
+      const swirlY = Math.sin(Math.PI * progress) * Math.sin(scatterTheta) * baseRadius * .18;
+      const x = centerX + lerp(treeX, targetX, progress) + swirlX;
+      const y = centerY + lerp(treeY, targetY, progress) + swirlY;
+      const depthLight = lerp(.52 + particle.front * .38, .4 + particle.front * .4, progress);
+      const alpha = (reveal * lerp(depthLight, depthLight * .74, progress)) * particle.luster;
+      const size = particle.size * (.72 + compactScale * .46)
+        * lerp(.8 + particle.luster * .5, 1.03, progress)
+        * (.72 + reveal * .28);
+
+      context.fillStyle = `rgba(${particle.color},${alpha})`;
+      context.beginPath();
+      context.arc(x, y, size, 0, TAU);
+      context.fill();
+
+      if (particle.front > .91 || particle.luster > .935) {
+        context.fillStyle = `rgba(${particle.color},${alpha * .16})`;
+        context.beginPath();
+        context.arc(x, y, size * 3.1, 0, TAU);
+        context.fill();
+      }
+    }
+
+    drawRibbons(context, geometry, progress, time + .2);
+
+    // 顶部星与展开后漂浮的几枚亮星
+    const starY = centerY - treeHeight * .515 * heightFactor
+      + Math.sin(time * 1.6) * 2.3;
+    const starSize = (16.5 + Math.sin(time * 2.05) * .9) * compactScale;
+    drawGlowStar(context, centerX, starY, starSize, reveal);
+
+    if (progress > .1) {
+      for (let i = 0; i < 9; i++) {
+        const angle = i * TAU / 9 + time * .07 * (i % 2 ? 1 : -1);
+        const radius = baseRadius * (1.9 + (i % 3) * .24);
+        const sx = centerX + Math.cos(angle) * radius;
+        const sy = centerY + Math.sin(angle) * radius * .43;
+        drawGlowStar(context, sx, sy, (2.6 + (i % 3)) * compactScale, progress * .7);
+      }
+    }
+  }
+
+  // ————— 环绕树身的照片、彩球与礼物 —————
+  const ballPalettes = [
+    ["#fff3ce", "#d8ad66", "#7f552a"],
+    ["#ffb2a2", "#d64c47", "#7e2424"],
+    ["#fffbe8", "#d9d6bd", "#797862"],
+    ["#c6ffe3", "#42b991", "#17644d"],
+    ["#ffe6a7", "#e0a43d", "#80541b"]
+  ];
+
+  const worldObjects = [];
+
+  function createElementForObject(object) {
+    let element;
+    if (object.kind === "memory") {
+      element = document.createElement("button");
+      element.type = "button";
+      element.className = "world-object memory-card is-interactive";
+      element.dataset.memory = object.memoryIndex;
+      element.setAttribute("aria-label", `查看回忆：${memories[object.memoryIndex].title}`);
+      const image = document.createElement("img");
+      image.src = memories[object.memoryIndex].art;
+      image.alt = "";
+      image.draggable = false;
+      const caption = document.createElement("span");
+      caption.textContent = memories[object.memoryIndex].title;
+      element.append(image, caption);
+    } else {
+      element = document.createElement("div");
+      element.className = `world-object object-${object.kind}`;
+      element.setAttribute("aria-hidden", "true");
+
+      if (object.kind === "ball") {
+        const palette = ballPalettes[object.palette];
+        element.style.setProperty("--ball-a", palette[0]);
+        element.style.setProperty("--ball-b", palette[1]);
+        element.style.setProperty("--ball-c", palette[2]);
+      } else if (object.kind === "gift") {
+        const gift = document.createElement("span");
+        gift.className = "gift-box";
+        gift.style.setProperty("--gift-a", object.giftColors[0]);
+        gift.style.setProperty("--gift-b", object.giftColors[1]);
+        element.appendChild(gift);
+      } else {
+        element.textContent = object.glyph;
+      }
+    }
+    objectsLayer.appendChild(element);
+    object.element = element;
+  }
+
+  function addWorldObject(definition) {
+    const object = {
+      compactRot: 0,
+      expandedRot: 0,
+      arcX: 0,
+      arcY: 0,
+      ...definition
+    };
+    worldObjects.push(object);
+    createElementForObject(object);
+    return object;
+  }
+
+  function buildWorldObjects() {
+    const compactMemories = [
+      [-69, -101, -6.5], [68, -127, 5.2], [-85, -14, 4], [79, -3, -5.5],
+      [-66, 84, 5], [63, 93, -4.2], [-109, 35, 7.5], [108, 43, -6]
+    ];
+    memories.forEach((_, index) => {
+      const position = compactMemories[index] || [
+        -76 + (index % 4) * 50,
+        -118 + (index % 3) * 92,
+        (index % 2 ? 1 : -1) * 6
+      ];
+      addWorldObject({
+        kind: "memory",
+        memoryIndex: index,
+        compact: { x: position[0], y: position[1], scale: 1, rot: position[2] },
+        orbit: {
+          phase: index * TAU / Math.max(memories.length, 8) + .28,
+          rx: .82 + (index % 3) * .12,
+          ry: .7 + (index % 4) * .085,
+          speed: .105 + (index % 3) * .018,
+          expandedRot: (index % 2 ? 1 : -1) * (4 + index * .6)
+        },
+        arcX: (index % 2 ? 1 : -1) * (30 + index * 4),
+        arcY: -22 - (index % 4) * 12
+      });
+    });
+
+    // 彩球沿锥形树身分布，既有设计感，也保留每次重建时的小差异。
+    const ornamentCount = view.width < 600 ? 20 : 28;
+    for (let i = 0; i < ornamentCount; i++) {
+      const t = .09 + random() * .84;
+      const side = i % 2 ? 1 : -1;
+      const width = (13 + t * 111) * (.52 + random() * .48);
+      const y = -193 + t * 362 + (random() - .5) * 18;
+      let kind;
+      const pick = i % 9;
+      if (pick <= 4) kind = "ball";
+      else if (pick === 5) kind = "star";
+      else if (pick === 6) kind = "bow";
+      else if (pick === 7) kind = "snow";
+      else kind = "candy";
+      addWorldObject({
+        kind,
+        palette: i % ballPalettes.length,
+        glyph: kind === "star" ? "★" : kind === "bow" ? "❦" : kind === "snow" ? "❄" : "",
+        compact: {
+          x: side * width,
+          y,
+          scale: kind === "ball" ? .72 + random() * .42 : .72 + random() * .35,
+          rot: kind === "candy" ? side * (25 + random() * 35) : (random() - .5) * 30
+        },
+        orbit: {
+          phase: random() * TAU,
+          rx: .72 + random() * .44,
+          ry: .60 + random() * .48,
+          speed: .16 + random() * .17,
+          expandedRot: (random() - .5) * 65
+        },
+        arcX: side * (35 + random() * 55),
+        arcY: (random() - .5) * 90
+      });
+    }
+
+    const giftPositions = [
+      [-118, 157, -4], [116, 164, 5], [-52, 193, 2], [63, 181, -3], [4, 213, 3]
+    ];
+    const giftColors = [
+      ["#edb399", "#a75850"], ["#9edbcf", "#3b9286"], ["#f2d08d", "#b97c35"],
+      ["#f1a3a0", "#bb4f59"], ["#c7e8dc", "#55a391"]
+    ];
+    giftPositions.forEach((position, index) => {
+      addWorldObject({
+        kind: "gift",
+        giftColors: giftColors[index],
+        compact: { x: position[0], y: position[1], scale: .7 + index * .035, rot: position[2] },
+        orbit: {
+          phase: index * 1.29 + .45,
+          rx: 1.02 + (index % 2) * .12,
+          ry: .73 + (index % 3) * .08,
+          speed: .1 + index * .016,
+          expandedRot: (index % 2 ? -1 : 1) * (10 + index * 2)
+        },
+        arcX: (index % 2 ? 1 : -1) * (100 + index * 15),
+        arcY: -45 + index * 16
+      });
+    });
+
+    const floatingBits = [
+      ["snow", "❄", -242, -135], ["snow", "❄", 238, -84], ["snow", "❄", -273, 44],
+      ["snow", "❄", 262, 112], ["snow", "❄", -195, 134], ["star", "★", 183, -168],
+      ["star", "★", -154, 150], ["bow", "❦", 154, 45], ["sprig", "❧", -176, -52]
+    ];
+    floatingBits.forEach(([kind, glyph, x, y], index) => {
+      addWorldObject({
+        kind,
+        glyph,
+        compact: { x, y, scale: .62 + (index % 3) * .08, rot: (index % 2 ? 1 : -1) * (index * 8) },
+        orbit: {
+          phase: index * .82 + .18,
+          rx: 1.03 + (index % 3) * .085,
+          ry: .69 + (index % 4) * .09,
+          speed: .12 + (index % 4) * .025,
+          expandedRot: (index % 2 ? 1 : -1) * (18 + index * 3)
+        },
+        arcX: (x > 0 ? 1 : -1) * (85 + index * 7),
+        arcY: (y > 0 ? 1 : -1) * (48 + index * 4)
+      });
+    });
+
+    const words = [
+      ["MAGIC", -88, -201, 3.68, .72, .61],
+      ["JOY", 118, -222, 5.2, .78, .57],
+      ["LOVE", -152, -25, 2.55, .84, .66],
+      ["CHRISTMAS", 53, 28, 4.14, .79, .69]
+    ];
+    words.forEach(([word, x, y, phase, rx, ry], index) => {
+      addWorldObject({
+        kind: "word",
+        glyph: word,
+        compact: { x, y, scale: .82, rot: 0 },
+        orbit: {
+          phase,
+          rx,
+          ry,
+          speed: .05 + index * .004,
+          expandedRot: 0
+        },
+        arcX: 0,
+        arcY: -25 + index * 12
+      });
+    });
+  }
+
+  function appendMemoryObject(memoryIndex) {
+    const index = memoryIndex;
+    addWorldObject({
+      kind: "memory",
+      memoryIndex: index,
+      compact: {
+        x: -44 + (index % 4) * 34,
+        y: -108 + (index % 4) * 64,
+        scale: 1,
+        rot: (index % 2 ? 1 : -1) * 5
+      },
+      orbit: {
+        phase: index * TAU / Math.max(memories.length, 8) + .28,
+        rx: .82 + (index % 3) * .13,
+        ry: .7 + (index % 4) * .09,
+        speed: .105 + (index % 3) * .018,
+        expandedRot: (index % 2 ? 1 : -1) * (4 + index * .5)
+      },
+      arcX: (index % 2 ? 1 : -1) * 60,
+      arcY: -12 - (index % 3) * 16
+    });
+  }
+
+  function positionWorldObjects(time) {
+    const { width, height } = view;
+    const geometry = treeGeometry();
+    const progress = easeInOut(state.progress);
+    const expandedScale = clamp(Math.min(width / 1080, height / 760), width < 600 ? .61 : .68, 1.16) * state.zoom;
+    const maxX = Math.min(width * .435, 665) * state.zoom;
+    const maxY = Math.min(height * .335, 332) * state.zoom;
+    const reveal = smoothstep(0, 1, state.reveal);
+
+    for (const object of worldObjects) {
+      const compactScale = geometry.compactScale * object.compact.scale;
+      const theta = object.orbit.phase
+        + time * object.orbit.speed * (.18 + progress * .82)
+        + state.rotation * .17
+        + state.pointerRotationOffset * .2;
+      const depth = .8 + (Math.sin(theta) + 1) * .13;
+      const expandedX = Math.cos(theta) * maxX * object.orbit.rx;
+      const expandedY = Math.sin(theta) * maxY * object.orbit.ry
+        + Math.sin(theta * 2.05 + object.orbit.phase) * maxY * .055;
+      const compactX = object.compact.x * geometry.compactScale;
+      const compactY = object.compact.y * geometry.compactScale;
+      const x = lerp(compactX, expandedX, progress)
+        + Math.sin(Math.PI * progress) * object.arcX * geometry.compactScale;
+      const y = lerp(compactY, expandedY, progress)
+        + Math.sin(Math.PI * progress) * object.arcY * geometry.compactScale;
+      const size = lerp(compactScale, expandedScale * depth, progress);
+      const rotation = lerp(object.compact.rot, object.orbit.expandedRot, progress)
+        + Math.sin(theta * 1.45 + object.orbit.phase) * (2.4 + progress * 5);
+
+      let opacity = reveal;
+      if (object.kind === "word") {
+        opacity = smoothstep(.38, .8, progress) * .88;
+      } else if (object.kind !== "memory" && object.kind !== "gift" && object.kind !== "ball") {
+        opacity *= lerp(.78, .96, progress);
+      }
+      if (object.kind === "memory") {
+        opacity *= clamp(reveal * 1.2 - (object.memoryIndex || 0) * .018, 0, 1);
+      }
+
+      const screenX = geometry.centerX + x;
+      const screenY = geometry.centerY + y;
+      const bob = object.kind === "word"
+        ? 0
+        : Math.sin(time * (.52 + object.orbit.speed) + object.orbit.phase) * (1 + progress * 3.8);
+      object.element.style.opacity = opacity.toFixed(3);
+      object.element.style.transform =
+        `translate3d(${(screenX).toFixed(2)}px, ${(screenY + bob).toFixed(2)}px, 0) translate(-50%, -50%) rotate(${rotation.toFixed(2)}deg) scale(${size.toFixed(4)})`;
+      object.element.style.zIndex = String(500 + Math.round(depth * 100));
+
+      if (object.element.matches("button")) {
+        const hiddenFromAssistive = progress < .3 || state.greeting;
+        object.element.tabIndex = hiddenFromAssistive ? -1 : 0;
+        object.element.setAttribute("aria-hidden", hiddenFromAssistive ? "true" : "false");
+      }
+    }
+  }
+
+  // ————— 展开、缩放、声音 —————
+  function updateModeUI() {
+    const percent = Math.round(state.progress * 100);
+    expansionRange.value = String(percent);
+    expansionRange.style.setProperty("--fill", `${percent}%`);
+    expansionValue.textContent = `${percent}%`;
+    app.style.setProperty("--expansion", state.progress.toFixed(3));
+    treeHit.style.setProperty("--pulse-opacity", String(clamp(1 - state.progress * 2.2, 0, 1) * .72));
+
+    if (state.progress < .05) modeName.textContent = "COMPACT MODE";
+    else if (state.progress < .89) modeName.textContent = "TURBO SPIN";
+    else modeName.textContent = "GALAXY MODE";
+
+    const expanded = state.target > .5;
+    app.dataset.expanded = expanded ? "true" : "false";
+    expandBtnText.textContent = expanded ? "回到圣诞树" : "展开回忆";
+    expandBtn.querySelector(".dock-icon").textContent = expanded ? "⊖" : "⊕";
+  }
+
+  function setExpansionTarget(value, options = {}) {
+    state.target = clamp(value, 0, 1);
+    updateModeUI();
+    if (options.announce && state.target > .5 && state.phase === "magic") {
+      showToast("记忆星系已展开 · 拖动空白处可以旋转");
+      playChime("expand");
+    } else if (options.announce && state.target <= .5) {
+      playChime("fold");
+    }
+  }
+
+  let audioContext = null;
+
+  function ensureAudio() {
+    if (!state.sound) return null;
+    if (!audioContext) {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return null;
+      audioContext = new AudioCtor();
+    }
+    if (audioContext.state === "suspended") audioContext.resume();
+    return audioContext;
+  }
+
+  function tone(frequency, start, duration, volume = .035, type = "sine") {
+    const audio = ensureAudio();
+    if (!audio) return;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, audio.currentTime + start);
+    gain.gain.setValueAtTime(.0001, audio.currentTime + start);
+    gain.gain.exponentialRampToValueAtTime(volume, audio.currentTime + start + .025);
+    gain.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + start + duration);
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+    oscillator.start(audio.currentTime + start);
+    oscillator.stop(audio.currentTime + start + duration + .03);
+  }
+
+  function playChime(kind) {
+    if (!state.sound) return;
+    if (kind === "open") {
+      [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => tone(frequency, index * .09, .7, .035));
+    } else if (kind === "expand") {
+      [392, 523.25, 659.25, 880, 1046.5].forEach((frequency, index) => tone(frequency, index * .065, .62, .027));
+    } else if (kind === "fold") {
+      [783.99, 659.25, 523.25, 392].forEach((frequency, index) => tone(frequency, index * .06, .45, .025));
+    } else if (kind === "memory") {
+      tone(659.25, 0, .4, .03);
+      tone(987.77, .08, .52, .022);
+    } else if (kind === "wish") {
+      [293.66, 440, 587.33, 880].forEach((frequency, index) => tone(frequency, index * .11, .9, .032));
+    }
+  }
+
+  let toastTimer = 0;
+  function showToast(message, duration = 2600) {
+    window.clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.classList.add("is-visible");
+    toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), duration);
+  }
+
+  function changeZoom(delta) {
+    state.zoom = clamp(Math.round((state.zoom + delta) * 20) / 20, .75, 1.25);
+    zoomValue.textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
+  // ————— 开场到圣诞树 ——————
+  function openMagic() {
+    if (state.phase === "magic") return;
+    state.phase = "magic";
+    state.reveal = 0;
+    state.progress = 0;
+    state.target = 0;
+    app.dataset.phase = "magic";
+    magicStage.setAttribute("aria-hidden", "false");
+    intro.setAttribute("aria-hidden", "true");
+    updateModeUI();
+    playChime("open");
+    window.setTimeout(() => {
+      treeHit.focus({ preventScroll: true });
+      showToast("轻触圣诞树，让回忆沿星轨展开", 3300);
+    }, 900);
+  }
+
+  // ————— 照片弹层 —————
+  let memoryFocusBeforeModal = null;
+
+  function renderMemory(index) {
+    state.memory = (index + memories.length) % memories.length;
+    const memory = memories[state.memory];
+    $("#modalImage").src = memory.art;
+    $("#modalImage").alt = memory.title;
+    $("#memoryTitle").textContent = memory.title;
+    $("#memoryStory").textContent = memory.story;
+    $("#modalNumber").textContent = `MEMORY ${String(state.memory + 1).padStart(2, "0")}`;
+  }
+
+  function openMemory(index) {
+    memoryFocusBeforeModal = document.activeElement;
+    state.modalOpen = true;
+    renderMemory(index);
+    memoryModal.classList.add("is-open");
+    memoryModal.setAttribute("aria-hidden", "false");
+    playChime("memory");
+    window.setTimeout(() => $("#modalClose").focus({ preventScroll: true }), 50);
+  }
+
+  function closeMemory() {
+    if (!state.modalOpen) return;
+    state.modalOpen = false;
+    memoryModal.classList.remove("is-open");
+    memoryModal.setAttribute("aria-hidden", "true");
+    if (memoryFocusBeforeModal && document.contains(memoryFocusBeforeModal)) {
+      memoryFocusBeforeModal.focus({ preventScroll: true });
+    }
+  }
+
+  function changeMemory(direction) {
+    renderMemory(state.memory + direction);
+    playChime("memory");
+  }
+
+  // ————— 祝福语模式 —————
+  function renderWish(index, animated = true) {
+    state.wish = (index + wishes.length) % wishes.length;
+    const apply = () => {
+      wishText.textContent = wishes[state.wish].text;
+      wishSubtext.textContent = wishes[state.wish].subtext;
+      wishIndex.textContent = `${state.wish + 1} / ${wishes.length}`;
+      wishText.classList.remove("is-changing");
+    };
+    if (animated) {
+      wishText.classList.add("is-changing");
+      window.setTimeout(apply, reducedMotion ? 0 : 180);
+    } else {
+      apply();
+    }
+  }
+
+  function openGreeting() {
+    if (state.greeting) return;
+    state.wasExpandedBeforeGreeting = state.target > .5;
+    state.greeting = true;
+    app.dataset.greeting = "true";
+    greetingMode.setAttribute("aria-hidden", "false");
+    state.target = 0;
+    updateModeUI();
+    renderWish(state.wish, false);
+    playChime("wish");
+    window.setTimeout(() => $("#wishNext").focus({ preventScroll: true }), 450);
+  }
+
+  function closeGreeting() {
+    if (!state.greeting) return;
+    state.greeting = false;
+    app.dataset.greeting = "false";
+    greetingMode.setAttribute("aria-hidden", "true");
+    if (state.wasExpandedBeforeGreeting) state.target = 1;
+    updateModeUI();
+    window.setTimeout(() => expandBtn.focus({ preventScroll: true }), 100);
+  }
+
+  function setupDraggableCards() {
+    for (const card of $$("[data-draggable]", $("#wishCards"))) {
+      let startX = 0;
+      let startY = 0;
+      let originX = 0;
+      let originY = 0;
+      let pointerId = null;
+
+      card.addEventListener("pointerdown", event => {
+        pointerId = event.pointerId;
+        startX = event.clientX;
+        startY = event.clientY;
+        originX = Number(card.dataset.dx || 0);
+        originY = Number(card.dataset.dy || 0);
+        card.setPointerCapture(pointerId);
+        card.style.animationPlayState = "paused";
+        event.preventDefault();
+      });
+      card.addEventListener("pointermove", event => {
+        if (event.pointerId !== pointerId) return;
+        const dx = clamp(originX + event.clientX - startX, -180, 180);
+        const dy = clamp(originY + event.clientY - startY, -140, 140);
+        card.dataset.dx = String(dx);
+        card.dataset.dy = String(dy);
+        card.style.setProperty("--dx", `${dx}px`);
+        card.style.setProperty("--dy", `${dy}px`);
+      });
+      const release = event => {
+        if (event.pointerId !== pointerId) return;
+        pointerId = null;
+        card.style.animationPlayState = "";
+      };
+      card.addEventListener("pointerup", release);
+      card.addEventListener("pointercancel", release);
+    }
+  }
+
+  // ————— 玩法说明与上传 —————
+  function openSheet() {
+    state.sheetOpen = true;
+    aboutSheet.classList.add("is-open");
+    aboutSheet.setAttribute("aria-hidden", "false");
+    window.setTimeout(() => $("#sheetClose").focus({ preventScroll: true }), 50);
+  }
+
+  function closeSheet() {
+    if (!state.sheetOpen) return;
+    state.sheetOpen = false;
+    aboutSheet.classList.remove("is-open");
+    aboutSheet.setAttribute("aria-hidden", "true");
+    $("#aboutBtn").focus({ preventScroll: true });
+  }
+
+  function updateMemoryCount() {
+    $("#memoryCount").textContent = String(memories.length);
+  }
+
+  function handleUploads(fileList) {
+    const files = [...fileList].filter(file => file.type.startsWith("image/"));
+    if (!files.length) {
+      showToast("请选择 JPG、PNG 或 WEBP 图片");
+      return;
+    }
+    const accepted = files.slice(0, 6);
+    accepted.forEach((file, index) => {
+      const art = URL.createObjectURL(file);
+      const memoryIndex = memories.length;
+      memories.push({
+        title: `Our little memory${accepted.length > 1 ? ` ${index + 1}` : ""}`,
+        story: "这一刻很普通，却因为被认真记住而闪闪发光。",
+        art,
+        uploaded: true
+      });
+      appendMemoryObject(memoryIndex);
+    });
+    updateMemoryCount();
+    if (state.target < .5) setExpansionTarget(1);
+    showToast(`已把 ${accepted.length} 张照片挂上圣诞树`);
+    photoInput.value = "";
+  }
+
+  // ————— 拖动旋转舞台 —————
+  function setupStageDrag() {
+    let pointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastTime = 0;
+    let totalMove = 0;
+
+    const interactiveSelector = "button, input, .memory-card, .greeting-mode, .memory-modal, .about-sheet";
+
+    magicStage.addEventListener("pointerdown", event => {
+      if (state.phase !== "magic" || state.greeting || state.modalOpen) return;
+      if (event.target.closest(interactiveSelector)) return;
+      pointerId = event.pointerId;
+      startX = lastX = event.clientX;
+      startY = event.clientY;
+      lastTime = performance.now();
+      totalMove = 0;
+      state.dragging = true;
+      app.dataset.dragging = "true";
+      magicStage.setPointerCapture(pointerId);
+      event.preventDefault();
+    });
+
+    magicStage.addEventListener("pointermove", event => {
+      if (!state.dragging || event.pointerId !== pointerId) return;
+      const now = performance.now();
+      const deltaX = event.clientX - lastX;
+      const elapsed = Math.max(8, now - lastTime);
+      state.pointerRotationOffset += deltaX * .0062;
+      state.velocity = clamp(state.velocity * .35 + (deltaX * .0062 / elapsed) * 16 * .65, -1.5, 1.5);
+      lastX = event.clientX;
+      lastTime = now;
+      totalMove += Math.abs(deltaX) + Math.abs(event.clientY - startY) * .25;
+    });
+
+    const endDrag = event => {
+      if (!state.dragging || event.pointerId !== pointerId) return;
+      state.dragging = false;
+      app.dataset.dragging = "false";
+      pointerId = null;
+      if (totalMove > 14) state.velocity = state.velocity || .35;
+    };
+    magicStage.addEventListener("pointerup", endDrag);
+    magicStage.addEventListener("pointercancel", endDrag);
+  }
+
+  // ————— 事件绑定 —————
+  function bindEvents() {
+    $("#openBtn").addEventListener("click", openMagic);
+
+    treeHit.addEventListener("click", () => {
+      if (state.phase !== "magic") return;
+      setExpansionTarget(state.target > .5 ? 0 : 1, { announce: true });
+    });
+    treeHit.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        treeHit.click();
+      }
+    });
+
+    expandBtn.addEventListener("click", () => {
+      setExpansionTarget(state.target > .5 ? 0 : 1, { announce: true });
+    });
+    $("#wishBtn").addEventListener("click", openGreeting);
+    $("#exitGreeting").addEventListener("click", closeGreeting);
+    $("#wishPrev").addEventListener("click", () => {
+      renderWish(state.wish - 1);
+      playChime("memory");
+    });
+    $("#wishNext").addEventListener("click", () => {
+      renderWish(state.wish + 1);
+      playChime("memory");
+    });
+
+    expansionRange.addEventListener("input", () => {
+      setExpansionTarget(Number(expansionRange.value) / 100);
+    });
+    expansionRange.addEventListener("change", () => {
+      if (state.target > .5) playChime("expand");
+    });
+    $("#zoomOut").addEventListener("click", () => changeZoom(-.05));
+    $("#zoomIn").addEventListener("click", () => changeZoom(.05));
+
+    objectsLayer.addEventListener("click", event => {
+      const card = event.target.closest("[data-memory]");
+      if (!card) return;
+      openMemory(Number(card.dataset.memory));
+    });
+
+    $("#modalClose").addEventListener("click", closeMemory);
+    $("#modalBackdrop").addEventListener("click", closeMemory);
+    $("#memoryPrev").addEventListener("click", () => changeMemory(-1));
+    $("#memoryNext").addEventListener("click", () => changeMemory(1));
+
+    $("#aboutBtn").addEventListener("click", openSheet);
+    $("#sheetClose").addEventListener("click", closeSheet);
+    $("#sheetBackdrop").addEventListener("click", closeSheet);
+
+    $("#uploadBtn").addEventListener("click", () => photoInput.click());
+    photoInput.addEventListener("change", () => handleUploads(photoInput.files));
+
+    soundBtn.addEventListener("click", () => {
+      state.sound = !state.sound;
+      soundBtn.setAttribute("aria-pressed", String(state.sound));
+      soundBtn.querySelector("span").textContent = state.sound ? "声音" : "静音";
+      if (state.sound) playChime("memory");
+    });
+
+    window.addEventListener("resize", () => {
+      fitCanvas(starCanvas, starCtx);
+      fitCanvas(treeCanvas, treeCtx);
+    });
+
+    window.addEventListener("keydown", event => {
+      const tag = document.activeElement && document.activeElement.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA";
+      if (event.key === "Escape") {
+        if (state.modalOpen) closeMemory();
+        else if (state.sheetOpen) closeSheet();
+        else if (state.greeting) closeGreeting();
+      }
+      if (state.modalOpen) {
+        if (event.key === "ArrowLeft") changeMemory(-1);
+        if (event.key === "ArrowRight") changeMemory(1);
+        return;
+      }
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (state.phase === "magic" && !state.sheetOpen && !state.greeting) {
+        if (event.key.toLowerCase() === "e") {
+          setExpansionTarget(state.target > .5 ? 0 : 1, { announce: true });
+        } else if (event.key.toLowerCase() === "w") {
+          openGreeting();
+        }
+      }
+    });
+
+    $("#introDedication").addEventListener("click", () => {
+      showToast("这是一棵为你亮起的圣诞树");
+    });
+  }
+
+  // ————— 主循环 —————
+  let previousTime = performance.now();
+  function animate(now) {
+    const delta = Math.min(.05, Math.max(.001, (now - previousTime) / 1000));
+    previousTime = now;
+    const time = now / 1000;
+
+    if (state.phase === "magic") {
+      state.reveal += (1 - state.reveal) * (1 - Math.exp(-delta * 2.6));
+      const followSpeed = reducedMotion ? 22 : 4.7;
+      state.progress += (state.target - state.progress) * (1 - Math.exp(-delta * followSpeed));
+      if (Math.abs(state.target - state.progress) < .0008) state.progress = state.target;
+
+      if (!state.dragging) {
+        const idleSpeed = reducedMotion ? 0 : (.018 + state.progress * .028);
+        state.rotation += state.velocity * delta + idleSpeed * delta;
+        state.velocity *= Math.exp(-delta * 3.5);
+        if (Math.abs(state.velocity) < .0005) state.velocity = 0;
+      }
+    }
+
+    drawSky(time);
+    drawMagicTree(time);
+    if (state.phase === "magic") positionWorldObjects(time);
+    updateModeUI();
+    requestAnimationFrame(animate);
+  }
+
+  function init() {
+    fitCanvas(starCanvas, starCtx);
+    fitCanvas(treeCanvas, treeCtx);
+    buildDistantSnow();
+    buildWorldObjects();
+    setupDraggableCards();
+    setupStageDrag();
+    bindEvents();
+    updateMemoryCount();
+    updateModeUI();
+    renderWish(0, false);
+    requestAnimationFrame(animate);
+  }
+
+  init();
+})();

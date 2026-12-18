@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#041b1a">
+  <meta name="description" content="一棵会展开成记忆星系的圣诞树。轻触展开照片、礼物与祝福。">
+  <title>Magic Christmas · 把星光送给你</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="app" data-phase="intro" data-expanded="false" data-greeting="false" data-dragging="false">
+    <canvas id="starCanvas" aria-hidden="true"></canvas>
+
+    <!-- 极光开场，气质参考“把星光送给你” -->
+    <section class="intro" id="intro" aria-labelledby="introTitle">
+      <div class="intro-atmosphere" aria-hidden="true">
+        <div class="aurora aurora-a"></div>
+        <div class="aurora aurora-b"></div>
+        <div class="aurora aurora-c"></div>
+        <div class="intro-star">✦</div>
+        <div class="distant-snow" id="distantSnow"></div>
+        <svg class="mountains" viewBox="0 0 1440 360" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="mountainBack" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#53749e"/>
+              <stop offset=".52" stop-color="#173555"/>
+              <stop offset="1" stop-color="#07182e"/>
+            </linearGradient>
+            <linearGradient id="mountainFront" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#294c75"/>
+              <stop offset="1" stop-color="#08192f"/>
+            </linearGradient>
+            <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#0c2948"/>
+              <stop offset="1" stop-color="#020817"/>
+            </linearGradient>
+          </defs>
+          <path fill="url(#mountainBack)" d="M0 222L94 164l60 35 58-76 75 48 66 64 72-35 62 27 73-78 70 83 74-49 57 42 64-21 85-67 75 52 58-33 81 40 63-70 78 77 70-22 76 12 92-61 112 89v159H0Z"/>
+          <path fill="#1b3b5c" opacity=".72" d="M0 235L130 173l88 90 79-29 74 47 59-65 91 85 80-54 88 53 92-94 91 76 77-43 71 70 75-39 80 65 83-76 95 70 67-21 93-52 96 72v136H0Z"/>
+          <path fill="#9cb5d4" opacity=".34" d="M212 123l33 27-25-7-15 14-12-18-24-8Zm339 16l32 38-25-15-18 13-14-16-24-7Zm394-13l41 28-30-6-21 15-18-16-26-4Zm341 17l38-17-18 30-25 13-21-17-22 2Z"/>
+          <path fill="#051225" opacity=".86" d="M0 274c210-17 349 13 540 6 195-7 307-28 517-8 146 14 257 13 383-5v93H0Z"/>
+          <path fill="url(#lake)" d="M0 292c260-15 492 13 733 6 240-7 459-21 707 2v60H0Z"/>
+          <g fill="#061627">
+            <path d="M62 281l15-44 15 44h-9l10 24H60l10-24Z"/>
+            <path d="M249 283l11-34 12 34h-7l8 20h-26l8-20Z"/>
+            <path d="M995 281l14-42 15 42h-8l10 25h-34l10-25Z"/>
+            <path d="M1122 284l11-33 11 33h-6l8 22h-26l8-22Z"/>
+          </g>
+        </svg>
+      </div>
+
+      <header class="intro-top">
+        <p class="eyebrow"><span></span>A LITTLE GIFT OF LIGHT<span></span></p>
+        <button class="greeting-pill" type="button" id="introDedication">
+          献给特别的你
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.2-1 10.6-10.6a1.9 1.9 0 00-2.7-2.7L5.5 16.3 4 20z"/><path d="M14.8 7l2.7 2.7"/></svg>
+        </button>
+        <h1 id="introTitle">把星光<br><em>送给你</em></h1>
+        <p class="title-en">AURORA &amp; STARLIGHT</p>
+      </header>
+
+      <div class="intro-actions">
+        <p class="intro-message">愿极光与星光，都为你而来</p>
+        <button class="open-tree" id="openBtn" type="button">
+          <span class="open-icon">✦</span>
+          <span>点亮圣诞树</span>
+        </button>
+        <p class="intro-hint">轻触开启 · 建议打开声音</p>
+      </div>
+    </section>
+
+    <!-- 核心圣诞树舞台 -->
+    <section class="magic-stage" id="magicStage" aria-label="魔法圣诞树" aria-hidden="true">
+      <div class="forest-backdrop" aria-hidden="true">
+        <div class="forest-aurora forest-aurora-a"></div>
+        <div class="forest-aurora forest-aurora-b"></div>
+        <div class="stage-spotlight"></div>
+        <div class="ground-mist"></div>
+      </div>
+
+      <div class="orbit-rings" id="orbitRings" aria-hidden="true">
+        <i></i><i></i><i></i>
+      </div>
+
+      <canvas id="treeCanvas" aria-hidden="true"></canvas>
+      <div class="objects-layer" id="objectsLayer"></div>
+
+      <button class="tree-hit" id="treeHit" type="button" aria-label="点击圣诞树，展开照片、礼物和回忆">
+        <span class="tree-hit-label"><b>✦</b> 轻触圣诞树 · 展开回忆</span>
+      </button>
+
+      <header class="stage-header">
+        <div class="brand">
+          <span class="brand-star">✦</span>
+          <span class="brand-name">MAGIC CHRISTMAS</span>
+        </div>
+        <p class="stage-tagline">A Little Magic, A Lot of Memories.</p>
+        <div class="header-actions">
+          <button class="text-button" id="soundBtn" type="button" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3a5 5 0 00-2.2-4.1v8.2A5 5 0 0016.5 12Zm2.5 0a7.5 7.5 0 00-3.2-6.1l-1 1.2A6 6 0 0117 12a6 6 0 01-2.2 4.9l1 1.2A7.5 7.5 0 0019 12Z"/></svg>
+            <span>声音</span>
+          </button>
+          <button class="text-button" id="aboutBtn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 100 20 10 10 0 000-20Zm0 2a8 8 0 016.3 3.1l-3.1 1.1a4.9 4.9 0 00-3.2-2.1V4Zm-2 0v4.1a4.9 4.9 0 00-3.2 2.1L3.7 9.1A8 8 0 0110 4ZM4 12c0-.5 0-1 .2-1.5l3 1.1a5 5 0 000 2.8l-3 1.1A8 8 0 014 12Zm2.7 4.5 3.1-1.1A4.9 4.9 0 0012 17v4a8 8 0 01-5.3-4.5ZM14 17a4.9 4.9 0 002.2-1.6l3.1 1.1A8 8 0 0114 21v-4Zm6-5c0 .5 0 1-.2 1.5l-3-1.1a5 5 0 000-2.8l3-1.1c.1.5.2 1 .2 1.5Zm-2.7-4.5A8 8 0 0014 4v4a4.9 4.9 0 002.2 1.6l3.1-1.1Z"/></svg>
+            <span>玩法</span>
+          </button>
+        </div>
+      </header>
+
+      <aside class="mode-panel" aria-label="展开程度">
+        <div class="mode-title"><span id="modeDot">●</span><span id="modeName">COMPACT MODE</span></div>
+        <label for="expansionRange">Expansion</label>
+        <div class="expansion-row">
+          <input id="expansionRange" type="range" min="0" max="100" value="0" aria-label="展开程度">
+          <output id="expansionValue" for="expansionRange">0%</output>
+        </div>
+      </aside>
+
+      <div class="memory-count" aria-live="polite">
+        <span>▣</span>
+        <b id="memoryCount">8</b> memories
+      </div>
+
+      <div class="gesture-guide" id="gestureGuide" aria-hidden="true">
+        <span><b>↔</b> 拖动旋转</span>
+        <span><b>⊙</b> 点击照片</span>
+        <span><b>✦</b> 许个愿望</span>
+      </div>
+
+      <div class="mode-dock" role="toolbar" aria-label="圣诞树控制">
+        <button class="dock-button primary" id="expandBtn" type="button">
+          <span class="dock-icon">⊕</span>
+          <span id="expandBtnText">展开回忆</span>
+        </button>
+        <button class="dock-button" id="wishBtn" type="button">
+          <span class="dock-icon">✦</span>
+          <span>许个愿望</span>
+        </button>
+        <span class="dock-separator" aria-hidden="true"></span>
+        <button class="icon-button" id="zoomOut" type="button" aria-label="缩小">−</button>
+        <output class="zoom-value" id="zoomValue" aria-label="大小">100%</output>
+        <button class="icon-button" id="zoomIn" type="button" aria-label="放大">+</button>
+      </div>
+
+      <button class="upload-button" id="uploadBtn" type="button">
+        <span class="upload-icon">⇧</span>
+        <span><b>上传照片</b><small>JPG / PNG / WEBP</small></span>
+      </button>
+      <input id="photoInput" type="file" accept="image/*" multiple hidden>
+
+      <!-- 影片后半段的祝福语模式 -->
+      <section class="greeting-mode" id="greetingMode" aria-hidden="true" aria-live="polite">
+        <div class="greeting-halo" aria-hidden="true"></div>
+        <div class="wish-cards" id="wishCards">
+          <div class="wish-card" data-draggable style="--x:8%;--y:18%;--r:-7deg"><small>✦</small><span>Warm Wishes</span></div>
+          <div class="wish-card" data-draggable style="--x:6%;--y:54%;--r:3deg"><small>✦</small><span>Peace &amp; Love</span></div>
+          <div class="wish-card" data-draggable style="--x:22%;--y:80%;--r:-8deg"><small>✦</small><span>Winter Stars</span></div>
+          <div class="wish-card light" data-draggable style="--x:84%;--y:15%;--r:5deg"><small>✦</small><span>Cozy Moments</span></div>
+          <div class="wish-card" data-draggable style="--x:87%;--y:40%;--r:-4deg"><small>✦</small><span>Holiday Cheer</span></div>
+          <div class="wish-card" data-draggable style="--x:77%;--y:71%;--r:5deg"><small>✦</small><span>Home for Christmas</span></div>
+          <div class="wish-card light" data-draggable style="--x:30%;--y:88%;--r:7deg"><small>✦</small><span>Season of Peace</span></div>
+        </div>
+        <div class="greeting-copy">
+          <p class="greeting-kicker">A WISH FOR YOU</p>
+          <h2 id="wishText">May your Christmas be filled with joy, happiness, and warm holiday cheer.</h2>
+          <p id="wishSubtext">A season of peace, love, and beautiful memories.</p>
+        </div>
+        <div class="greeting-controls">
+          <button id="wishPrev" type="button" aria-label="上一句祝福">‹</button>
+          <span id="wishIndex">1 / 3</span>
+          <button id="wishNext" type="button" aria-label="下一句祝福">›</button>
+          <button class="exit-greeting" id="exitGreeting" type="button">✕ 回到圣诞树</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- 点击照片后的专注阅读层 -->
+    <div class="memory-modal" id="memoryModal" aria-hidden="true">
+      <button class="modal-backdrop" id="modalBackdrop" type="button" aria-label="关闭照片"></button>
+      <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="memoryTitle">
+        <button class="modal-close" id="modalClose" type="button" aria-label="关闭">×</button>
+        <div class="modal-photo-wrap">
+          <img id="modalImage" src="" alt="">
+          <span class="photo-tape tape-left" aria-hidden="true"></span>
+          <span class="photo-tape tape-right" aria-hidden="true"></span>
+        </div>
+        <div class="modal-copy">
+          <p class="modal-number" id="modalNumber">MEMORY 01</p>
+          <h2 id="memoryTitle">A night in the cabin</h2>
+          <p id="memoryStory">雪落得很轻，木屋里却亮着整片冬天最暖的光。</p>
+        </div>
+        <button class="modal-arrow prev" id="memoryPrev" type="button" aria-label="上一张照片">‹</button>
+        <button class="modal-arrow next" id="memoryNext" type="button" aria-label="下一张照片">›</button>
+      </section>
+    </div>
+
+    <div class="about-sheet" id="aboutSheet" aria-hidden="true">
+      <button class="sheet-backdrop" id="sheetBackdrop" type="button" aria-label="关闭玩法说明"></button>
+      <section class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+        <button class="sheet-close" id="sheetClose" type="button" aria-label="关闭">×</button>
+        <p class="sheet-kicker">HOW IT WORKS</p>
+        <h2 id="sheetTitle">把回忆挂上圣诞树</h2>
+        <div class="sheet-steps">
+          <div><b>01</b><span><strong>轻触树身</strong>展开照片、礼物和雪花，进入记忆星系。</span></div>
+          <div><b>02</b><span><strong>拖动舞台</strong>让星环绕中心旋转；点照片可放大阅读。</span></div>
+          <div><b>03</b><span><strong>上传照片</strong>把属于你的瞬间也放进这棵树里。</span></div>
+          <div><b>04</b><span><strong>许个愿望</strong>进入祝福模式，贺卡还可以拖到喜欢的位置。</span></div>
+        </div>
+        <p class="sheet-tip">键盘也能操作：<kbd>E</kbd> 展开，<kbd>W</kbd> 许愿，<kbd>Esc</kbd> 返回。</p>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

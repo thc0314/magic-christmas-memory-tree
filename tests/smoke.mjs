@@ -1,0 +1,177 @@
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const edge = process.env.EDGE_PATH || "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const baseUrl = process.env.TEST_URL || "http://127.0.0.1:4173";
+const outputDir = process.argv[2] || join(tmpdir(), "christmas-tree-smoke");
+const testWidth = Number(process.env.TEST_WIDTH || 1440);
+const testHeight = Number(process.env.TEST_HEIGHT || 1000);
+const debugPort = 9300 + Math.floor(Math.random() * 400);
+const profile = await mkdtemp(join(tmpdir(), "christmas-tree-edge-"));
+await mkdir(outputDir, { recursive: true });
+
+const browser = spawn(edge, [
+  "--headless=new",
+  "--disable-gpu",
+  "--hide-scrollbars",
+  "--no-first-run",
+  "--disable-features=msEdgeFirstRunExperience",
+  `--remote-debugging-port=${debugPort}`,
+  `--user-data-dir=${profile}`,
+  "about:blank"
+], { stdio: "ignore", windowsHide: true });
+
+const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+async function getPageTarget() {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      const targets = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then(response => response.json());
+      const page = targets.find(target => target.type === "page");
+      if (page) return page;
+    } catch {
+      // Browser is still starting.
+    }
+    await wait(100);
+  }
+  throw new Error("Edge DevTools endpoint did not start");
+}
+
+const target = await getPageTarget();
+const socket = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => {
+  socket.addEventListener("open", resolve, { once: true });
+  socket.addEventListener("error", reject, { once: true });
+});
+
+let commandId = 0;
+const pending = new Map();
+const exceptions = [];
+socket.addEventListener("message", event => {
+  const message = JSON.parse(event.data);
+  if (message.id && pending.has(message.id)) {
+    const { resolve, reject } = pending.get(message.id);
+    pending.delete(message.id);
+    if (message.error) reject(new Error(message.error.message));
+    else resolve(message.result);
+  }
+  if (message.method === "Runtime.exceptionThrown") {
+    exceptions.push(message.params.exceptionDetails.text);
+  }
+});
+
+function send(method, params = {}) {
+  const id = ++commandId;
+  socket.send(JSON.stringify({ id, method, params }));
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+}
+
+async function evaluate(expression) {
+  const result = await send("Runtime.evaluate", {
+    expression,
+    awaitPromise: true,
+    returnByValue: true
+  });
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+  return result.result.value;
+}
+
+async function screenshot(name) {
+  const result = await send("Page.captureScreenshot", { format: "png", fromSurface: true });
+  const path = join(outputDir, `${name}.png`);
+  await writeFile(path, Buffer.from(result.data, "base64"));
+  console.log(`screenshot: ${path}`);
+}
+
+async function waitFor(expression, timeout = 8000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if (await evaluate(expression)) return;
+    await wait(100);
+  }
+  throw new Error(`Timed out waiting for: ${expression}`);
+}
+
+try {
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: testWidth,
+    height: testHeight,
+    deviceScaleFactor: 1,
+    mobile: testWidth < 700
+  });
+  await send("Page.navigate", { url: baseUrl });
+  await waitFor("document.readyState === 'complete' && !!document.querySelector('#openBtn')");
+  await wait(900);
+  await screenshot("01-intro");
+
+  await evaluate("document.querySelector('#openBtn').click()");
+  await wait(1500);
+  await waitFor("document.querySelector('#app').dataset.phase === 'magic'");
+  await screenshot("02-tree");
+
+  await evaluate("document.querySelector('#treeHit').click()");
+  await wait(2200);
+  const expandedState = await evaluate(`({
+    expanded: document.querySelector('#app').dataset.expanded,
+    cards: document.querySelectorAll('.memory-card').length,
+    value: document.querySelector('#expansionValue').textContent
+  })`);
+  if (expandedState.expanded !== "true" || expandedState.cards !== 8) {
+    throw new Error(`Expansion failed: ${JSON.stringify(expandedState)}`);
+  }
+  await screenshot("03-galaxy");
+
+  await send("DOM.enable");
+  const documentTree = await send("DOM.getDocument", { depth: -1 });
+  const photoInputNode = await send("DOM.querySelector", {
+    nodeId: documentTree.root.nodeId,
+    selector: "#photoInput"
+  });
+  await send("DOM.setFileInputFiles", {
+    nodeId: photoInputNode.nodeId,
+    files: [join(outputDir, "01-intro.png")]
+  });
+  await waitFor("document.querySelector('#memoryCount').textContent === '9'");
+  const uploadState = await evaluate(`({
+    count: document.querySelector('#memoryCount').textContent,
+    cards: document.querySelectorAll('.memory-card').length
+  })`);
+  if (uploadState.count !== "9" || uploadState.cards !== 9) {
+    throw new Error(`Upload failed: ${JSON.stringify(uploadState)}`);
+  }
+
+  await evaluate("document.querySelector('.memory-card').click()");
+  await wait(550);
+  await waitFor("document.querySelector('#memoryModal').classList.contains('is-open')");
+  await screenshot("04-memory");
+  await evaluate("document.querySelector('#modalClose').click()");
+  await wait(250);
+
+  await evaluate("document.querySelector('#wishBtn').click()");
+  await wait(900);
+  await waitFor("document.querySelector('#app').dataset.greeting === 'true'");
+  await screenshot("05-wish");
+
+  const finalState = await evaluate(`({
+    greeting: document.querySelector('#app').dataset.greeting,
+    wish: document.querySelector('#wishIndex').textContent,
+    overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight
+  })`);
+  if (finalState.greeting !== "true" || finalState.overflow) {
+    throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
+  }
+  console.log(`state: ${JSON.stringify({ expandedState, uploadState, finalState })}`);
+  if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
+  console.log("SMOKE_OK");
+} finally {
+  try {
+    await send("Browser.close");
+  } catch {
+    browser.kill();
+  }
+  socket.close();
+}

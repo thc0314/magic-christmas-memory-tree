@@ -1,0 +1,9 @@
+{
+  "name": "christmas-memory-tree",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An interactive Christmas tree that unfolds into a galaxy of memories.",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}
