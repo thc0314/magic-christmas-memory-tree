@@ -166,6 +166,22 @@ try {
   await evaluate("document.querySelector('.wish-card').click()");
   await wait(260);
   await waitFor("document.querySelector('#wishComposer').classList.contains('is-open')");
+  const composerState = await evaluate(`(() => {
+    const form = document.querySelector('#wishForm');
+    const input = document.querySelector('#wishInput');
+    const rect = form.getBoundingClientRect();
+    return {
+      display: getComputedStyle(document.querySelector('#wishComposer')).display,
+      fontSize: parseFloat(getComputedStyle(input).fontSize),
+      left: rect.left,
+      right: rect.right,
+      centerDelta: Math.abs((rect.left + rect.right) / 2 - innerWidth / 2)
+    };
+  })()`);
+  if (composerState.display !== "flex" || composerState.fontSize < 16
+    || composerState.left < 0 || composerState.right > testWidth || composerState.centerDelta > 2) {
+    throw new Error(`Composer layout failed: ${JSON.stringify(composerState)}`);
+  }
   await screenshot("07-compose-wish");
   await evaluate(`(() => {
     const input = document.querySelector('#wishInput');
@@ -182,13 +198,15 @@ try {
     wish: document.querySelector('#wishIndex').textContent,
     blessing: document.querySelector('#wishText').textContent,
     finalWish: document.querySelector('#greetingMode').classList.contains('is-final-wish'),
+    composerDisplay: getComputedStyle(document.querySelector('#wishComposer')).display,
     overflow: document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight
   })`);
   if (finalState.greeting !== "true" || !finalState.finalWish
-    || finalState.blessing !== "033的愿望一定会实现" || finalState.overflow) {
+    || finalState.blessing !== "033的愿望一定会实现"
+    || finalState.composerDisplay !== "none" || finalState.overflow) {
     throw new Error(`Final state failed: ${JSON.stringify(finalState)}`);
   }
-  console.log(`state: ${JSON.stringify({ expandedState, uploadState, finalState })}`);
+  console.log(`state: ${JSON.stringify({ expandedState, uploadState, composerState, finalState })}`);
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SMOKE_OK");
 } finally {

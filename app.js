@@ -1074,12 +1074,21 @@
     if (restoreFocus && card) card.focus({ preventScroll: true });
   }
 
+  function syncComposerViewport() {
+    const viewport = window.visualViewport;
+    const height = viewport ? viewport.height : window.innerHeight;
+    const top = viewport ? viewport.offsetTop : 0;
+    wishComposer.style.setProperty("--composer-height", `${Math.round(height)}px`);
+    wishComposer.style.setProperty("--composer-top", `${Math.round(top)}px`);
+  }
+
   function openWishComposer(card) {
     if (!greetingMode.classList.contains("is-wish-page")
       || greetingMode.classList.contains("is-merging")
       || greetingMode.classList.contains("is-final-wish")) return;
     state.wishSelectedCard = card;
     state.wishComposerOpen = true;
+    syncComposerViewport();
     wishInput.value = "";
     wishCharCount.textContent = `0 / ${wishInput.maxLength}`;
     card.classList.add("is-selected");
@@ -1382,7 +1391,12 @@
     window.addEventListener("resize", () => {
       fitCanvas(starCanvas, starCtx);
       fitCanvas(treeCanvas, treeCtx);
+      syncComposerViewport();
     });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", syncComposerViewport);
+      window.visualViewport.addEventListener("scroll", syncComposerViewport);
+    }
 
     window.addEventListener("keydown", event => {
       const tag = document.activeElement && document.activeElement.tagName;

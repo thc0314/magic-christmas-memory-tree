@@ -193,25 +193,6 @@
           <h2 id="wishText">May your Christmas be filled with joy, happiness, and warm holiday cheer.</h2>
           <p id="wishSubtext">A season of peace, love, and beautiful memories.</p>
         </div>
-        <div class="wish-composer" id="wishComposer" aria-hidden="true">
-          <button class="composer-backdrop" id="composerBackdrop" type="button" aria-label="取消写愿望"></button>
-          <form class="composer-card" id="wishForm">
-            <button class="composer-close" id="composerClose" type="button" aria-label="关闭">×</button>
-            <p class="composer-kicker">SEAL A WISH</p>
-            <h3>把愿望写进信封</h3>
-            <p class="composer-lead">字句会被折进金色信封，交给今晚的星光。</p>
-            <label for="wishInput">你的愿望</label>
-            <textarea id="wishInput" name="wish" rows="3" maxlength="60" placeholder="写下此刻最想实现的愿望…"></textarea>
-            <div class="composer-meta">
-              <span id="wishCharCount">0 / 60</span>
-              <span>封存后，信封会替你保守秘密</span>
-            </div>
-            <div class="composer-actions">
-              <button class="composer-cancel" id="composerCancel" type="button">再想想</button>
-              <button class="composer-submit" type="submit">收进信封 <span>✦</span></button>
-            </div>
-          </form>
-        </div>
         <div class="greeting-controls">
           <button id="wishPrev" type="button" aria-label="上一句祝福">‹</button>
           <span id="wishIndex">1 / 3</span>
@@ -220,6 +201,27 @@
         </div>
       </section>
     </section>
+
+    <!-- 独立于祝福层的书写弹层，避免微信内置浏览器错误合成 -->
+    <div class="wish-composer" id="wishComposer" aria-hidden="true">
+      <button class="composer-backdrop" id="composerBackdrop" type="button" aria-label="取消写愿望"></button>
+      <form class="composer-card" id="wishForm">
+        <button class="composer-close" id="composerClose" type="button" aria-label="关闭">×</button>
+        <p class="composer-kicker">SEAL A WISH</p>
+        <h3>把愿望写进信封</h3>
+        <p class="composer-lead">字句会被折进金色信封，交给今晚的星光。</p>
+        <label for="wishInput">你的愿望</label>
+        <textarea id="wishInput" name="wish" rows="3" maxlength="60" placeholder="写下此刻最想实现的愿望…"></textarea>
+        <div class="composer-meta">
+          <span id="wishCharCount">0 / 60</span>
+          <span>封存后，信封会替你保守秘密</span>
+        </div>
+        <div class="composer-actions">
+          <button class="composer-cancel" id="composerCancel" type="button">再想想</button>
+          <button class="composer-submit" type="submit">收进信封 <span>✦</span></button>
+        </div>
+      </form>
+    </div>
 
     <!-- 点击照片后的专注阅读层 -->
     <div class="memory-modal" id="memoryModal" aria-hidden="true">
