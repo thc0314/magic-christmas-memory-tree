@@ -72,15 +72,6 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   pointer-events: none;
 }
 
-#snowCanvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 45;
-  pointer-events: none;
-}
-
 /* —————— 极光开场 —————— */
 .intro {
   position: absolute;
@@ -747,6 +738,13 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
   animation: envelopeFloat 4.6s ease-in-out infinite alternate;
   box-shadow: 0 13px 29px rgba(0, 23, 18, .32), 0 0 24px rgba(247, 199, 95, .12), inset 0 0 0 4px rgba(6, 46, 40, .9), inset 0 0 0 5px rgba(234, 203, 135, .31);
 }
+.greeting-mode.is-wish-page .wish-card:nth-child(1) { --x: 19% !important; --y: 19% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(2) { --x: 14% !important; --y: 45% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(3) { --x: 23% !important; --y: 68% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(4) { --x: 72% !important; --y: 19% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(5) { --x: 76% !important; --y: 43% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(6) { --x: 68% !important; --y: 66% !important; }
+.greeting-mode.is-wish-page .wish-card:nth-child(7) { --x: 42% !important; --y: 71% !important; }
 .greeting-mode.is-wish-page .wish-card:active { cursor: grabbing; }
 .greeting-mode.is-wish-page .wish-card:nth-child(2n) { animation-duration: 5.3s; animation-delay: -.9s; }
 .greeting-mode.is-wish-page .wish-card:nth-child(3n) { animation-duration: 4.1s; animation-delay: -1.8s; }
@@ -1099,8 +1097,13 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   .wish-page-hint i { font-size: 8px; }
   .wish-card { width: clamp(68px, 20vw, 96px); font-size: 7px; }
   .wish-card.has-written-wish span { font-size: 9px; }
-  .wish-card:nth-child(3) { --x: 20% !important; --y: 78% !important; }
-  .wish-card:nth-child(7) { --x: 46% !important; --y: 83% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(1) { --x: 8% !important; --y: 19% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(2) { --x: 7% !important; --y: 43% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(3) { --x: 16% !important; --y: 65% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(4) { --x: 69% !important; --y: 17% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(5) { --x: 75% !important; --y: 42% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(6) { --x: 66% !important; --y: 64% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(7) { --x: 40% !important; --y: 70% !important; }
   .composer-card { padding: 27px 20px 21px; }
   .composer-card h3 { font-size: 22px; }
   .composer-lead { margin-bottom: 18px; }
@@ -1129,9 +1132,13 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   .greeting-copy { top: 45%; }
   .greeting-copy h2 { font-size: 29px; }
   .greeting-copy p:last-child { margin-top: 12px; }
-  .wish-card:nth-child(1) { --x: 8% !important; --y: 23% !important; }
-  .wish-card:nth-child(3) { --x: 16% !important; --y: 72% !important; }
-  .wish-card:nth-child(7) { --x: 48% !important; --y: 78% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(1) { --x: 8% !important; --y: 22% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(2) { --x: 7% !important; --y: 45% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(3) { --x: 16% !important; --y: 66% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(4) { --x: 69% !important; --y: 21% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(5) { --x: 74% !important; --y: 44% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(6) { --x: 66% !important; --y: 65% !important; }
+  .greeting-mode.is-wish-page .wish-card:nth-child(7) { --x: 40% !important; --y: 71% !important; }
   .wish-page-hint { top: 68px; }
   .greeting-mode.is-final-wish .greeting-copy h2 { font-size: 30px; }
 }
