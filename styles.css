@@ -475,29 +475,69 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   pointer-events: none;
 }
 .world-object.is-interactive { pointer-events: auto; }
+/* 树上回忆卡片：只有标题文字的奶油色小卡片，不加载图片，出现即完整显示、不截断标题 */
 .memory-card {
-  width: 92px;
-  padding: 5px 5px 13px;
-  border: 1px solid rgba(255, 244, 215, .92);
-  border-radius: 2px;
-  background: #fff8e9;
-  box-shadow: 0 4px 12px rgba(0, 20, 14, .32), 0 0 0 1px rgba(73, 65, 43, .14);
+  width: 112px;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 9px 9px;
+  border: 1px solid rgba(255, 244, 215, .94);
+  border-radius: 4px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 42%),
+    linear-gradient(160deg, #fffaf0, #f6e9cf);
+  box-shadow:
+    0 4px 12px rgba(0, 20, 14, .34),
+    0 0 0 1px rgba(73, 65, 43, .14),
+    inset 0 0 0 3px rgba(255, 249, 235, .9),
+    inset 0 0 0 4px rgba(196, 160, 96, .3);
   color: #332a20;
+  text-align: center;
   cursor: pointer;
   transition: filter .25s ease, box-shadow .25s ease;
 }
-.memory-card:hover { filter: brightness(1.17); box-shadow: 0 8px 25px rgba(0, 0, 0, .42), 0 0 20px rgba(255, 227, 151, .3); }
-.memory-card img { display: block; width: 100%; aspect-ratio: 1.46; object-fit: cover; object-position: 50% 50%; pointer-events: none; background: #16362f; }
-.memory-card span {
+.memory-card::before {
+  content: "";
   position: absolute;
-  left: 4px; right: 4px; bottom: 3px;
-  overflow: hidden;
-  font-family: var(--script);
-  font-size: 6.8px;
+  left: 50%; top: -5px;
+  width: 30px; height: 10px;
+  border-radius: 2px;
+  background: rgba(235, 205, 143, .82);
+  box-shadow: 0 1px 3px rgba(35, 26, 14, .22);
+  transform: translateX(-50%) rotate(-2deg);
+}
+.memory-card:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    0 8px 25px rgba(0, 0, 0, .42),
+    0 0 22px rgba(255, 227, 151, .36),
+    inset 0 0 0 3px rgba(255, 249, 235, .9),
+    inset 0 0 0 4px rgba(196, 160, 96, .42);
+}
+.memory-card-no {
+  display: block;
+  color: #a17c48;
+  font-family: Georgia, serif;
+  font-size: 5.8px;
+  letter-spacing: .16em;
   line-height: 1;
-  text-align: center;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.memory-card-title {
+  display: block;
+  max-width: 100%;
+  color: #332a20;
+  font-family: var(--script);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: .01em;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .object-ball { width: 34px; height: 34px; border-radius: 50%; }
 .object-ball::before {
@@ -1732,13 +1772,20 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; bord
 }
 .memory-modal.is-open .modal-panel { transform: none; }
 .modal-photo-wrap { position: relative; }
-.modal-photo-wrap img { display: block; width: 100%; aspect-ratio: 1.58; object-fit: cover; object-position: 50% 50%; background: #203c3a; }
-/* 竖幅回忆照片（海报、合影、食物特写）：弹层收窄成竖幅拍立得，保留完整画面 */
-.memory-modal.is-portrait .modal-panel { width: min(86vw, 430px); }
-.memory-modal.is-portrait .modal-photo-wrap img {
-  height: min(56vh, 560px);
-  aspect-ratio: auto;
+/* 原图按自身比例完整呈现：不裁切、不拉伸；过高时等比缩小并留底色，整张照片始终可见 */
+.modal-photo-wrap img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(62vh, 640px);
+  aspect-ratio: 1.58;
+  object-fit: contain;
+  object-position: 50% 50%;
+  border-radius: 2px;
+  background: #0f2b27;
 }
+/* 竖幅回忆照片（海报、手偶、食物特写）：弹层收窄成竖幅拍立得 */
+.memory-modal.is-portrait .modal-panel { width: min(86vw, 430px); }
 .photo-tape { position: absolute; top: -16px; width: 65px; height: 25px; background: rgba(235, 205, 143, .67); box-shadow: 0 2px 5px rgba(35, 26, 14, .14); }
 .tape-left { left: 8%; transform: rotate(-4deg); }
 .tape-right { right: 8%; transform: rotate(3deg); }

@@ -208,44 +208,48 @@ try {
   }
   await screenshot("03-galaxy");
 
-  // —— 回忆照片：八张本地照片，上传入口已移除 ——
-  await waitFor("document.querySelectorAll('.memory-card img').length === 8 && [...document.querySelectorAll('.memory-card img')].every(img => img.complete && img.naturalWidth > 0)", 10000);
+  // —— 回忆卡片：树上只有标题文字（不挂图片，点开即出现、标题不截断），上传入口已移除 ——
+  const memoryExpectations = [
+    { title: "A promise in silver", story: "挺好看的哈哈哈", src: "assets/memory-necklace.png", width: 1080, height: 1468 },
+    { title: "Sour & spicy fish", story: "一盆酸菜鱼端上桌，鱼片嫩得刚好，连汤都要多喝两口。", src: "assets/memory-fish.png", width: 1440, height: 1920 },
+    { title: "Hello, Yuexin Meow", story: "戴着黄帽子的月薪喵来报到，软乎乎地住进了我的日常。", src: "assets/memory-meow.jpg", width: 1240, height: 1756 },
+    { title: "Traces of Justice", story: "大银幕亮起《神探痕迹》，跟着一束光一路追到真相大白。", src: "assets/memory-movie.jpg", width: 1415, height: 2000 },
+    { title: "Too cute to eat", story: "烤得金黄的饼干上印着一张小狗笑脸，可爱得让人舍不得咬下去。", src: "assets/memory-cookie.png", width: 1344, height: 1792 },
+    { title: "Riding the waves", story: "八仙过海，各显神通；浪花溅上船头，好像我们也跟着去了一趟仙境。", src: "assets/memory-immortals.jpg", width: 2000, height: 1250 },
+    { title: "Three Kingdoms night", story: "新拆封的《三国杀》标准版，221 张卡牌，够我们热热闹闹玩上好几个晚上。", src: "assets/memory-sanguosha.jpg", width: 1672, height: 2000 },
+    { title: "Night walk by the lake", story: "湖边的步道被彩灯和灯笼点亮，晚风很轻，适合慢慢走、慢慢说。", src: "assets/memory-night-walk.jpg", width: 2000, height: 904 }
+  ];
   const galleryState = await evaluate(`(() => {
     const cards = [...document.querySelectorAll('.memory-card')];
-    const images = cards.map(card => card.querySelector('img'));
     return {
       count: cards.length,
       counter: document.querySelector('#memoryCount').textContent,
       uploadButton: !!document.querySelector('#uploadBtn, .upload-button'),
       fileInputs: document.querySelectorAll('input[type="file"]').length,
-      sources: images.map(img => img.getAttribute('src')),
-      loaded: images.every(img => img.complete && img.naturalWidth > 0),
-      positions: images.map(img => img.style.objectPosition)
+      cardImages: document.querySelectorAll('.memory-card img').length,
+      titles: cards.map(card => card.querySelector('.memory-card-title')?.textContent || ''),
+      numbers: cards.map(card => (card.querySelector('.memory-card-no')?.textContent || '').trim()),
+      clipped: cards.filter(card => {
+        const title = card.querySelector('.memory-card-title');
+        const no = card.querySelector('.memory-card-no');
+        return !title || !no || title.scrollWidth > title.clientWidth + 1 || no.scrollWidth > no.clientWidth + 1;
+      }).length,
+      visible: cards.every(card => Number(getComputedStyle(card).opacity) > .5)
     };
   })()`);
   if (galleryState.count !== 8 || galleryState.counter !== "8"
-    || galleryState.uploadButton || galleryState.fileInputs !== 0
-    || !galleryState.loaded
-    || !galleryState.sources.every(src => /^assets\/memory-[a-z-]+\.jpg$/.test(src))
-    || new Set(galleryState.sources).size !== 8) {
-    throw new Error(`Memory gallery failed: ${JSON.stringify(galleryState)}`);
+    || galleryState.uploadButton || galleryState.fileInputs !== 0 || galleryState.cardImages !== 0
+    || galleryState.clipped !== 0 || !galleryState.visible
+    || galleryState.titles.some((title, index) => title !== memoryExpectations[index].title)
+    || galleryState.numbers.some((label, index) => !label.includes(`MEMORY 0${index + 1}`))) {
+    throw new Error(`Memory card gallery failed: ${JSON.stringify(galleryState)}`);
   }
 
-  const memoryExpectations = [
-    { title: "A promise in silver", portrait: true },
-    { title: "Sour & spicy fish", portrait: true },
-    { title: "Hello, Yuexin Meow", portrait: true },
-    { title: "Traces of Justice", portrait: true },
-    { title: "Too cute to eat", portrait: true },
-    { title: "Riding the waves", portrait: false },
-    { title: "Three Kingdoms night", portrait: true },
-    { title: "Night walk by the lake", portrait: false }
-  ];
   const memoryChecks = [];
   for (let i = 0; i < memoryExpectations.length; i += 1) {
     await evaluate(`document.querySelector('.memory-card[data-memory="${i}"]').click()`);
     await waitFor("document.querySelector('#memoryModal').classList.contains('is-open')");
-    await waitFor("document.querySelector('#modalImage').complete && document.querySelector('#modalImage').naturalWidth > 0");
+    await waitFor("document.querySelector('#modalImage').complete && document.querySelector('#modalImage').naturalWidth > 0", 120000);
     await wait(340);
     const modalState = await evaluate(`(() => {
       const img = document.querySelector('#modalImage');
@@ -259,24 +263,28 @@ try {
         portrait: document.querySelector('#memoryModal').classList.contains('is-portrait'),
         naturalWidth: img.naturalWidth,
         naturalHeight: img.naturalHeight,
+        objectFit: getComputedStyle(img).objectFit,
         panelInside: panel.left >= 0 && panel.right <= innerWidth && panel.top >= 0 && panel.bottom <= innerHeight,
         imageInside: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight && rect.width > 120 && rect.height > 120,
         imageRatio: rect.width / rect.height
       };
     })()`);
     const expected = memoryExpectations[i];
-    if (modalState.title !== expected.title || modalState.story.length < 10
+    const expectedRatio = expected.width / expected.height;
+    if (modalState.title !== expected.title || modalState.story !== expected.story
       || modalState.number !== `MEMORY 0${i + 1}`
-      || modalState.portrait !== expected.portrait
-      || modalState.src !== galleryState.sources[i]
-      || !(modalState.naturalWidth > 0)
+      || modalState.portrait !== (expected.height > expected.width)
+      || modalState.src !== expected.src
+      || modalState.naturalWidth !== expected.width || modalState.naturalHeight !== expected.height
+      || modalState.objectFit !== "contain"
       || !modalState.panelInside || !modalState.imageInside
-      || (expected.portrait && modalState.imageRatio > 1)) {
+      || Math.abs(modalState.imageRatio - expectedRatio) > .03) {
       throw new Error(`Memory ${i + 1} modal failed: ${JSON.stringify({ modalState, expected })}`);
     }
     memoryChecks.push({
       title: modalState.title,
-      ratio: Number(modalState.imageRatio.toFixed(2)),
+      natural: `${modalState.naturalWidth}x${modalState.naturalHeight}`,
+      ratio: Number(modalState.imageRatio.toFixed(3)),
       portrait: modalState.portrait
     });
     if (i === 0) await screenshot("04-memory");

@@ -81,62 +81,64 @@
     "最后一封祝福，愿美好都属于你"
   ];
 
-  // 八张回忆照片。focus 用于拍立得小卡片按 1.46 比例裁切时的取景重心；
-  // portrait 的照片在放大弹层里改用竖幅展示，避免把海报和竖图裁掉。
+  // 八张回忆卡片：树上只显示标题（不依赖图片加载，点开即出现），
+  // 点开后弹层里展示未压缩的原始照片；width / height 是原图尺寸，用来在加载前就占好完整画幅。
   const memories = [
     {
       title: "A promise in silver",
-      story: "两枚戒指轻轻扣在一起，把说不出口的约定挂在了心口。",
-      art: "assets/memory-necklace.jpg",
-      focus: "50% 62%",
-      portrait: true
+      story: "挺好看的哈哈哈",
+      art: "assets/memory-necklace.png",
+      width: 1080,
+      height: 1468
     },
     {
       title: "Sour & spicy fish",
       story: "一盆酸菜鱼端上桌，鱼片嫩得刚好，连汤都要多喝两口。",
-      art: "assets/memory-fish.jpg",
-      focus: "50% 50%",
-      portrait: true
+      art: "assets/memory-fish.png",
+      width: 1440,
+      height: 1920
     },
     {
       title: "Hello, Yuexin Meow",
       story: "戴着黄帽子的月薪喵来报到，软乎乎地住进了我的日常。",
       art: "assets/memory-meow.jpg",
-      focus: "50% 56%",
-      portrait: true
+      width: 1240,
+      height: 1756
     },
     {
       title: "Traces of Justice",
       story: "大银幕亮起《神探痕迹》，跟着一束光一路追到真相大白。",
       art: "assets/memory-movie.jpg",
-      focus: "50% 48%",
-      portrait: true
+      width: 1415,
+      height: 2000
     },
     {
       title: "Too cute to eat",
       story: "烤得金黄的饼干上印着一张小狗笑脸，可爱得让人舍不得咬下去。",
-      art: "assets/memory-cookie.jpg",
-      focus: "50% 50%",
-      portrait: true
+      art: "assets/memory-cookie.png",
+      width: 1344,
+      height: 1792
     },
     {
       title: "Riding the waves",
       story: "八仙过海，各显神通；浪花溅上船头，好像我们也跟着去了一趟仙境。",
       art: "assets/memory-immortals.jpg",
-      focus: "50% 50%"
+      width: 2000,
+      height: 1250
     },
     {
       title: "Three Kingdoms night",
       story: "新拆封的《三国杀》标准版，221 张卡牌，够我们热热闹闹玩上好几个晚上。",
       art: "assets/memory-sanguosha.jpg",
-      focus: "50% 60%",
-      portrait: true
+      width: 1672,
+      height: 2000
     },
     {
       title: "Night walk by the lake",
       story: "湖边的步道被彩灯和灯笼点亮，晚风很轻，适合慢慢走、慢慢说。",
       art: "assets/memory-night-walk.jpg",
-      focus: "50% 50%"
+      width: 2000,
+      height: 904
     }
   ];
 
@@ -564,20 +566,19 @@
   function createElementForObject(object) {
     let element;
     if (object.kind === "memory") {
+      // 纯文字标题卡片：不挂图片，创建后立即可见，不受照片加载速度影响。
       element = document.createElement("button");
       element.type = "button";
       element.className = "world-object memory-card is-interactive";
       element.dataset.memory = object.memoryIndex;
       element.setAttribute("aria-label", `查看回忆：${memories[object.memoryIndex].title}`);
-      const image = document.createElement("img");
-      image.src = memories[object.memoryIndex].art;
-      image.alt = "";
-      image.draggable = false;
-      image.decoding = "async";
-      image.style.objectPosition = memories[object.memoryIndex].focus || "50% 50%";
-      const caption = document.createElement("span");
-      caption.textContent = memories[object.memoryIndex].title;
-      element.append(image, caption);
+      const number = document.createElement("span");
+      number.className = "memory-card-no";
+      number.textContent = `✦ MEMORY ${String(object.memoryIndex + 1).padStart(2, "0")}`;
+      const title = document.createElement("span");
+      title.className = "memory-card-title";
+      title.textContent = memories[object.memoryIndex].title;
+      element.append(number, title);
     } else if (object.kind === "gift") {
       element = document.createElement("button");
       element.type = "button";
@@ -622,8 +623,8 @@
 
   function buildWorldObjects() {
     const compactMemories = [
-      [-69, -101, -6.5], [68, -127, 5.2], [-85, -14, 4], [79, -3, -5.5],
-      [-66, 84, 5], [63, 93, -4.2], [-109, 35, 7.5], [108, 43, -6]
+      [-76, -112, -6.5], [74, -134, 5.2], [-100, -22, 4], [94, -10, -5.5],
+      [-80, 92, 5], [76, 100, -4.2], [-120, 36, 7.5], [118, 46, -6]
     ];
     memories.forEach((_, index) => {
       const position = compactMemories[index] || [
@@ -637,7 +638,7 @@
         compact: { x: position[0], y: position[1], scale: 1, rot: position[2] },
         orbit: {
           phase: index * TAU / Math.max(memories.length, 8) + .28,
-          rx: .82 + (index % 3) * .12,
+          rx: .74 + (index % 3) * .08,
           ry: .7 + (index % 4) * .085,
           speed: .105 + (index % 3) * .018,
           expandedRot: (index % 2 ? 1 : -1) * (4 + index * .6)
@@ -759,8 +760,11 @@
     const maxY = Math.min(height * .335, 332) * state.zoom;
     const reveal = smoothstep(0, 1, state.reveal);
 
+    // 标题卡片比原来的照片卡略大一点，手机上也能看清标题；收拢时少放大一些，避免挤在树身周围。
+    const memoryBoost = width < 600 ? lerp(1.08, 1.22, progress) : lerp(1.02, 1.06, progress);
     for (const object of worldObjects) {
-      const compactScale = geometry.compactScale * object.compact.scale;
+      const objectBoost = object.kind === "memory" ? memoryBoost : 1;
+      const compactScale = geometry.compactScale * object.compact.scale * objectBoost;
       const theta = object.orbit.phase
         + time * object.orbit.speed * (.18 + progress * .82)
         + state.rotation * .17
@@ -775,7 +779,7 @@
         + Math.sin(Math.PI * progress) * object.arcX * geometry.compactScale;
       const y = lerp(compactY, expandedY, progress)
         + Math.sin(Math.PI * progress) * object.arcY * geometry.compactScale;
-      const size = lerp(compactScale, expandedScale * depth, progress);
+      const size = lerp(compactScale, expandedScale * depth * objectBoost, progress);
       const rotation = lerp(object.compact.rot, object.orbit.expandedRot, progress)
         + Math.sin(theta * 1.45 + object.orbit.phase) * (2.4 + progress * 5);
 
@@ -1091,6 +1095,8 @@
     updateModeUI();
     playChime("open");
     startMusic();
+    // 卡片本身是纯标题，不依赖照片；进入圣诞树后在后台按顺序预载原图，点开时更快。
+    window.setTimeout(preloadMemories, 1200);
     window.setTimeout(() => {
       treeHit.focus({ preventScroll: true });
       showToast("轻触圣诞树，让回忆沿星轨展开", 3300);
@@ -1099,15 +1105,29 @@
 
   // ————— 照片弹层 —————
   let memoryFocusBeforeModal = null;
+  const memoryPreloads = [];
+
+  function preloadMemories() {
+    if (memoryPreloads.length) return;
+    memories.forEach(memory => {
+      const image = new Image();
+      image.decoding = "async";
+      image.src = memory.art;
+      memoryPreloads.push(image);
+    });
+  }
 
   function renderMemory(index) {
     state.memory = (index + memories.length) % memories.length;
     const memory = memories[state.memory];
     const image = $("#modalImage");
-    image.src = memory.art;
-    image.alt = memory.title;
-    image.style.objectPosition = memory.focus || "50% 50%";
-    memoryModal.classList.toggle("is-portrait", !!memory.portrait);
+    if (image.getAttribute("src") !== memory.art) {
+      image.src = memory.art;
+      image.alt = memory.title;
+    }
+    // 按原图比例撑开画幅，完整显示整张照片，不裁切、不变形。
+    image.style.aspectRatio = `${memory.width} / ${memory.height}`;
+    memoryModal.classList.toggle("is-portrait", memory.height > memory.width);
     $("#memoryTitle").textContent = memory.title;
     $("#memoryStory").textContent = memory.story;
     $("#modalNumber").textContent = `MEMORY ${String(state.memory + 1).padStart(2, "0")}`;
