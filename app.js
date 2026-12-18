@@ -334,27 +334,46 @@
   }
 
   // ————— 圣诞树粒子 —————
-  const treeParticles = Array.from({ length: view.width < 700 ? 3100 : 5200 }, (_, index) => {
+  // 粒子数量比原先多约六成：手机上 3100 → 5200，桌面 5200 → 8200。
+  // 绘制时按「颜色 × 透明度档位」分桶批量填充，每帧只需几十次 fill 而不是上万次小圆点填充，手机上更流畅。
+  const PARTICLE_COLORS = ["244,229,171", "125,235,188", "210,255,229", "50,166,119"];
+  const PARTICLE_ALPHA_LEVELS = 24;
+  const PARTICLE_GLOW_LEVELS = 4;
+  const PARTICLE_GLOW_STEP = .036;
+  const PARTICLE_BUCKETS_PER_COLOR = PARTICLE_ALPHA_LEVELS + PARTICLE_GLOW_LEVELS;
+  const particleBuckets = Array.from(
+    { length: PARTICLE_COLORS.length * PARTICLE_BUCKETS_PER_COLOR },
+    () => []
+  );
+
+  const treeParticles = Array.from({ length: view.width < 700 ? 5200 : 8200 }, (_, index) => {
     const t = Math.pow(random(), .72);
     const radiusRatio = Math.sqrt(random());
+    const angle = random() * TAU;
+    const heightAngle = random() * TAU;
+    const size = .52 + random() * 1.42;
+    const front = random();
+    const drift = .12 + random() * .26;
+    const scatter = .72 + random() * 1.75;
+    const phase = random() * TAU;
+    const luster = .42 + random() * .58;
+    // 展开成星系时的球形分布参数：球半径系数、极角余弦与正弦（球面均匀分布）。
+    const sphereCos = Math.cos(phase);
     return {
       t,
       radiusRatio,
-      angle: random() * TAU,
-      heightAngle: random() * TAU,
-      size: .52 + random() * 1.42,
-      front: random(),
-      drift: .12 + random() * .26,
-      scatter: .72 + random() * 1.75,
-      phase: random() * TAU,
-      luster: .42 + random() * .58,
-      color: index % 11 === 0
-        ? "244,229,171"
-        : index % 3 === 0
-          ? "125,235,188"
-          : index % 3 === 1
-            ? "210,255,229"
-            : "50,166,119"
+      angle,
+      heightAngle,
+      size,
+      front,
+      drift,
+      phase,
+      luster,
+      sphereRadius: Math.pow((scatter - .72) / 1.75, .42),
+      sphereCos,
+      sphereSin: Math.sqrt(Math.max(0, 1 - sphereCos * sphereCos)),
+      colorIndex: index % 11 === 0 ? 0 : index % 3 === 0 ? 1 : index % 3 === 1 ? 2 : 3,
+      glow: front > .91 || luster > .935
     };
   });
 
@@ -401,21 +420,26 @@
     context.restore();
   }
 
+  // 缠绕在圣诞树上的五条彩带。收拢成圣诞树时保留；展开成星系时淡出——星系不带星球环带，
+  // 再次点击收起回圣诞树时彩带会重新出现。
+  const RIBBON_COLORS = [
+    "rgba(255,238,188,.88)",
+    "rgba(179,55,52,.9)",
+    "rgba(234,194,112,.92)",
+    "rgba(250,239,205,.82)",
+    "rgba(200,67,57,.83)"
+  ];
+
   function drawRibbons(context, geometry, progress, time) {
+    const ringFade = 1 - smoothstep(.04, .4, progress);
+    if (ringFade <= .01) return;
     const { centerX, centerY, baseRadius, treeHeight, compactScale } = geometry;
     const heightFactor = lerp(1, .61, progress);
     const widthFactor = lerp(1, 1.07, progress);
-    const colors = [
-      "rgba(255,238,188,.88)",
-      "rgba(179,55,52,.9)",
-      "rgba(234,194,112,.92)",
-      "rgba(250,239,205,.82)",
-      "rgba(200,67,57,.83)"
-    ];
 
     context.save();
     context.lineCap = "round";
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < RIBBON_COLORS.length; i++) {
       const loop = i / 4;
       const yOffset = lerp(-.27, .31, loop) * treeHeight * heightFactor;
       const spiral = .2 + loop * .12;
@@ -430,9 +454,9 @@
       context.rotate(rotation);
       context.beginPath();
       context.ellipse(0, 0, rx, ry, 0, start, end);
-      context.strokeStyle = colors[i];
+      context.strokeStyle = RIBBON_COLORS[i];
       context.lineWidth = Math.max(2.2, (3.4 - loop * .35) * compactScale);
-      context.globalAlpha = lerp(.76, .64, progress) * (.75 + state.reveal * .25);
+      context.globalAlpha = lerp(.76, .64, progress) * (.75 + state.reveal * .25) * ringFade;
       context.shadowColor = i === 1 || i === 4 ? "rgba(123,22,22,.42)" : "rgba(255,219,146,.42)";
       context.shadowBlur = 5 * compactScale;
       context.stroke();
@@ -495,7 +519,7 @@
 
     drawRibbons(context, geometry, progress, time);
 
-    const swirlAmount = Math.sin(Math.PI * progress);
+    for (const bucket of particleBuckets) bucket.length = 0;
     for (const particle of treeParticles) {
       const theta = particle.angle + rotation + time * particle.drift * (.16 + progress * .5);
       const coneRadius = particle.t * baseRadius * particle.radiusRatio;
@@ -505,30 +529,60 @@
       const treeY = (-.47 + particle.t * .94) * treeHeight * heightFactor
         + Math.cos(theta) * coneRadius * .027;
 
-      const scatterTheta = particle.heightAngle + rotation * .58 + time * particle.drift * (.38 + progress * .55);
-      const scatterRadius = baseRadius * particle.scatter * (1 + progress * .4);
-      const targetX = Math.cos(scatterTheta) * scatterRadius * 1.48;
-      const targetY = Math.sin(scatterTheta) * scatterRadius * .64
-        + Math.sin(time * particle.drift + particle.phase) * 7 * progress;
-      const swirlX = Math.sin(Math.PI * progress) * Math.cos(scatterTheta) * baseRadius * .44;
-      const swirlY = Math.sin(Math.PI * progress) * Math.sin(scatterTheta) * baseRadius * .18;
+      // 展开成星系后，粒子汇聚成一个绕竖轴自转的球体：靠前的粒子更亮、更大，靠后的更暗、更小。
+      const spin = particle.heightAngle + rotation * .58 + time * particle.drift * (.38 + progress * .55);
+      const cosAz = Math.cos(spin);
+      const sinAz = Math.sin(spin);
+      const sphereRadius = baseRadius * particle.sphereRadius * (2.2 + progress * .6);
+      const sphereDepth = particle.sphereSin * sinAz;
+      const sphereScale = 1 + sphereDepth * .14 * progress;
+      const targetX = cosAz * particle.sphereSin * sphereRadius * sphereScale;
+      const targetY = (particle.sphereCos * sphereRadius
+        + Math.sin(time * particle.drift + particle.phase) * 4 * progress) * sphereScale;
+      const swirlX = Math.sin(Math.PI * progress) * cosAz * baseRadius * .44;
+      const swirlY = Math.sin(Math.PI * progress) * sinAz * baseRadius * .18;
       const x = centerX + lerp(treeX, targetX, progress) + swirlX;
       const y = centerY + lerp(treeY, targetY, progress) + swirlY;
-      const depthLight = lerp(.52 + particle.front * .38, .4 + particle.front * .4, progress);
-      const alpha = (reveal * lerp(depthLight, depthLight * .74, progress)) * particle.luster;
+      const sphereLight = (((sphereDepth + 1) * .5) * .56 + .38) * .78;
+      const depthLight = lerp(.52 + particle.front * .38, sphereLight, progress);
+      const alpha = reveal * depthLight * particle.luster;
+      if (alpha < .025) continue;
       const size = particle.size * (.72 + compactScale * .46)
-        * lerp(.8 + particle.luster * .5, 1.03, progress)
+        * lerp(.8 + particle.luster * .5, 1.03 + sphereDepth * .16, progress)
         * (.72 + reveal * .28);
+      const base = particle.colorIndex * PARTICLE_BUCKETS_PER_COLOR;
 
-      context.fillStyle = `rgba(${particle.color},${alpha})`;
-      context.beginPath();
-      context.arc(x, y, size, 0, TAU);
-      context.fill();
-
-      if (particle.front > .91 || particle.luster > .935) {
-        context.fillStyle = `rgba(${particle.color},${alpha * .16})`;
+      if (particle.glow) {
+        const glowLevel = Math.min(PARTICLE_GLOW_LEVELS - 1, ((alpha * .16) / PARTICLE_GLOW_STEP) | 0);
+        particleBuckets[base + PARTICLE_ALPHA_LEVELS + glowLevel].push(x, y, size * 3.1);
+      }
+      const level = Math.min(PARTICLE_ALPHA_LEVELS - 1, (alpha * PARTICLE_ALPHA_LEVELS) | 0);
+      particleBuckets[base + level].push(x, y, size);
+    }
+    // 每个桶一条路径、一次填充：光晕先画，粒子本体后画。
+    for (let colorIndex = 0; colorIndex < PARTICLE_COLORS.length; colorIndex++) {
+      const color = PARTICLE_COLORS[colorIndex];
+      const base = colorIndex * PARTICLE_BUCKETS_PER_COLOR;
+      for (let level = 0; level < PARTICLE_GLOW_LEVELS; level++) {
+        const bucket = particleBuckets[base + PARTICLE_ALPHA_LEVELS + level];
+        if (!bucket.length) continue;
+        context.fillStyle = `rgba(${color},${((level + .5) * PARTICLE_GLOW_STEP).toFixed(3)})`;
         context.beginPath();
-        context.arc(x, y, size * 3.1, 0, TAU);
+        for (let i = 0; i < bucket.length; i += 3) {
+          context.moveTo(bucket[i] + bucket[i + 2], bucket[i + 1]);
+          context.arc(bucket[i], bucket[i + 1], bucket[i + 2], 0, TAU);
+        }
+        context.fill();
+      }
+      for (let level = 0; level < PARTICLE_ALPHA_LEVELS; level++) {
+        const bucket = particleBuckets[base + level];
+        if (!bucket.length) continue;
+        context.fillStyle = `rgba(${color},${((level + .5) / PARTICLE_ALPHA_LEVELS).toFixed(3)})`;
+        context.beginPath();
+        for (let i = 0; i < bucket.length; i += 3) {
+          context.moveTo(bucket[i] + bucket[i + 2], bucket[i + 1]);
+          context.arc(bucket[i], bucket[i + 1], bucket[i + 2], 0, TAU);
+        }
         context.fill();
       }
     }
@@ -835,9 +889,10 @@
     state.target = clamp(value, 0, 1);
     updateModeUI();
     if (options.announce && state.target > .5 && state.phase === "magic") {
-      showToast("记忆星系已展开 · 拖动空白处可以旋转");
+      showToast("记忆星系已展开 · 拖动旋转，再次点击空白处回到圣诞树");
       playChime("expand");
     } else if (options.announce && state.target <= .5) {
+      showToast("已回到圣诞树 · 轻触树身可再次展开", 2200);
       playChime("fold");
     }
   }
@@ -1740,7 +1795,7 @@
     $("#memoryCount").textContent = String(memories.length);
   }
 
-  // ————— 拖动旋转舞台 —————
+  // ————— 拖动旋转舞台 & 再次点击收起 —————
   function setupStageDrag() {
     let pointerId = null;
     let startX = 0;
@@ -1748,6 +1803,7 @@
     let lastX = 0;
     let lastTime = 0;
     let totalMove = 0;
+    let maxTravel = 0;
 
     const interactiveSelector = "button, input, [role='button'], .tree-hit, .memory-card, .greeting-mode, .memory-modal, .about-sheet";
 
@@ -1759,6 +1815,7 @@
       startY = event.clientY;
       lastTime = performance.now();
       totalMove = 0;
+      maxTravel = 0;
       state.dragging = true;
       app.dataset.dragging = "true";
       magicStage.setPointerCapture(pointerId);
@@ -1775,6 +1832,7 @@
       lastX = event.clientX;
       lastTime = now;
       totalMove += Math.abs(deltaX) + Math.abs(event.clientY - startY) * .25;
+      maxTravel = Math.max(maxTravel, Math.hypot(event.clientX - startX, event.clientY - startY));
     });
 
     const endDrag = event => {
@@ -1783,6 +1841,10 @@
       app.dataset.dragging = "false";
       pointerId = null;
       if (totalMove > 14) state.velocity = state.velocity || .35;
+      // 没有拖动、只是轻点空白处：展开状态下再次点击就收拢回圣诞树。
+      if (event.type === "pointerup" && maxTravel < 8 && state.target > .5 && !state.giftOpen) {
+        setExpansionTarget(0, { announce: true });
+      }
     };
     magicStage.addEventListener("pointerup", endDrag);
     magicStage.addEventListener("pointercancel", endDrag);

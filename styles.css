@@ -442,25 +442,6 @@ button:focus:not(:focus-visible), input:focus:not(:focus-visible), textarea:focu
   background: radial-gradient(ellipse at 50% 0%, rgba(156, 239, 205, .18), transparent 65%);
   filter: blur(20px);
 }
-.orbit-rings {
-  position: absolute;
-  left: 50%; top: 52%;
-  width: min(88vw, 1080px);
-  height: min(57vh, 510px);
-  z-index: 1;
-  pointer-events: none;
-  opacity: calc(var(--expansion, 0) * .6);
-  transform: translate(-50%, -50%) scale(calc(.45 + var(--expansion, 0) * .55));
-}
-.orbit-rings i {
-  position: absolute; inset: 13% 0;
-  border: 1px solid rgba(191, 243, 214, .16);
-  border-radius: 50%;
-  box-shadow: 0 0 18px rgba(113, 224, 177, .06);
-  transform: rotate(-8deg);
-}
-.orbit-rings i:nth-child(2) { inset: 26% 8%; transform: rotate(12deg); opacity: .68; }
-.orbit-rings i:nth-child(3) { inset: 4% 15%; transform: rotate(-17deg); opacity: .46; }
 #treeCanvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
 .objects-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
 

@@ -208,6 +208,90 @@ try {
   }
   await screenshot("03-galaxy");
 
+  // —— 展开后的粒子应汇聚成一个球形（宽高接近、居中），而不是原来的扁椭圆星云 ——
+  const sphereState = await evaluate(`(() => {
+    const canvas = document.querySelector('#treeCanvas');
+    const ctx = canvas.getContext('2d');
+    const { width, height } = canvas;
+    const data = ctx.getImageData(0, 0, width, height).data;
+    let lit = 0, minX = width, maxX = 0, minY = height, maxY = 0;
+    for (let y = 0; y < height; y += 2) {
+      for (let x = 0; x < width; x += 2) {
+        if (data[(y * width + x) * 4 + 3] > 12) {
+          lit += 1;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    return {
+      lit,
+      spanX: maxX - minX,
+      spanY: maxY - minY,
+      centerX: (minX + maxX) / 2,
+      centerY: (minY + maxY) / 2,
+      width,
+      height,
+      aspect: (maxY - minY) / Math.max(1, maxX - minX)
+    };
+  })()`);
+  if (sphereState.lit < 300
+    || sphereState.aspect < .82 || sphereState.aspect > 1.22
+    || sphereState.spanX < sphereState.width * .35 || sphereState.spanX > sphereState.width * .97
+    || Math.abs(sphereState.centerX - sphereState.width / 2) > sphereState.width * .06
+    || Math.abs(sphereState.centerY - sphereState.height * .515) > sphereState.height * .08) {
+    throw new Error(`Galaxy particle sphere failed: ${JSON.stringify(sphereState)}`);
+  }
+
+  // —— 展开状态下再次点击空白处，应收拢回圣诞树 ——
+  const ringState = await evaluate(`({
+    orbitRings: document.querySelectorAll('#orbitRings, .orbit-rings').length
+  })`);
+  if (ringState.orbitRings !== 0) {
+    throw new Error(`Orbit rings should be removed: ${JSON.stringify(ringState)}`);
+  }
+  const foldPoint = { x: 24, y: Math.round(testHeight * .86) };
+  const foldTarget = await evaluate(`document.elementFromPoint(${foldPoint.x}, ${foldPoint.y})?.id || document.elementFromPoint(${foldPoint.x}, ${foldPoint.y})?.className || ''`);
+  if (foldTarget === "treeHit" || /memory-card|object-gift|dock|button/.test(foldTarget)) {
+    throw new Error(`Fold tap point is covered by: ${foldTarget}`);
+  }
+  await send("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: foldPoint.x,
+    y: foldPoint.y,
+    button: "left",
+    buttons: 1,
+    clickCount: 1
+  });
+  await send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: foldPoint.x,
+    y: foldPoint.y,
+    button: "left",
+    buttons: 0,
+    clickCount: 1
+  });
+  await waitFor("document.querySelector('#app').dataset.expanded === 'false'", 4000);
+  await wait(1400);
+  await screenshot("03b-folded-tree");
+  const foldedState = await evaluate(`({
+    expanded: document.querySelector('#app').dataset.expanded,
+    value: document.querySelector('#expansionValue').textContent,
+    hitVisible: getComputedStyle(document.querySelector('#treeHit')).visibility,
+    cardsInteractive: [...document.querySelectorAll('.memory-card')].some(card => getComputedStyle(card).pointerEvents === 'auto'),
+    dragging: document.querySelector('#app').dataset.dragging
+  })`);
+  if (foldedState.expanded !== "false" || Number.parseInt(foldedState.value, 10) > 12
+    || foldedState.hitVisible !== "visible" || foldedState.cardsInteractive || foldedState.dragging !== "false") {
+    throw new Error(`Tap-again fold failed: ${JSON.stringify(foldedState)}`);
+  }
+  // 收起后再次点击树身，重新展开继续后面的测试。
+  await evaluate("document.querySelector('#treeHit').click()");
+  await waitFor("document.querySelector('#app').dataset.expanded === 'true'", 4000);
+  await wait(2300);
+
   // —— 回忆卡片：树上只有标题文字（不挂图片，点开即出现、标题不截断），上传入口已移除 ——
   const memoryExpectations = [
     { title: "A promise in silver", story: "挺好看的哈哈哈", src: "assets/memory-necklace.png", width: 1080, height: 1468 },
