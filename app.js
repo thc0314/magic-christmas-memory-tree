@@ -1117,6 +1117,7 @@
     trailCount: 0,
     ringIndex: 0,
     snow: [],
+    friendSprite: null,
     trail: [],
     sparks: [],
     rings: [],
@@ -1919,7 +1920,7 @@
 
   // 开头场景里的绿色小家伙：圣诞帽、粉色腮红、半眯的眼睛看向窗外，短手短腿、嘴唇厚厚的、一只手叉腰一只手竖起手指。
   function drawPreludeCharacter(c, cx, footY, size, t) {
-    const s = size / 256;
+    const s = size / 264;
     const bob = Math.sin(t * 2.2) * 2.2;
     const blinkCycle = t % 2.9;
     const blinking = blinkCycle > 2.6 && blinkCycle < 2.8;
@@ -1931,9 +1932,9 @@
     // 短短的小腿和脚（细描边 + 薄荷绿填充）
     const legPath = out => {
       c.beginPath();
-      c.moveTo(0, -70);
-      c.lineTo(0, -17);
-      c.quadraticCurveTo(0, -8, out * 16, -8);
+      c.moveTo(0, -58);
+      c.lineTo(0, -15);
+      c.quadraticCurveTo(0, -7, out * 12, -7);
     };
     [-27, 27].forEach((lx, i) => {
       const out = i === 0 ? -1 : 1;
@@ -1956,9 +1957,9 @@
     c.save();
     c.lineJoin = "round";
     const lobes = 12;
-    const rx = 90;
-    const ry = 86;
-    const cy = -128;
+    const rx = 100;
+    const ry = 98;
+    const cy = -126;
     const pt = (angle, k) => [Math.cos(angle) * rx * k, cy + Math.sin(angle) * ry * k];
     const start = pt(-Math.PI / 2, .9);
     c.beginPath();
@@ -1987,9 +1988,9 @@
     c.lineJoin = "round";
     const leftArm = () => {
       c.beginPath();
-      c.moveTo(-66, -120);
-      c.quadraticCurveTo(-92, -112, -82, -96);
-      c.quadraticCurveTo(-74, -86, -58, -92);
+      c.moveTo(-74, -118);
+      c.quadraticCurveTo(-94, -110, -86, -97);
+      c.quadraticCurveTo(-80, -88, -66, -93);
     };
     c.strokeStyle = line;
     c.lineWidth = 12;
@@ -2001,37 +2002,43 @@
     c.stroke();
     c.fillStyle = line;
     c.beginPath();
-    c.arc(-55, -92, 10.5, 0, TAU);
+    c.arc(-63, -93, 9.5, 0, TAU);
     c.fill();
     c.fillStyle = "#57dfa2";
     c.beginPath();
-    c.arc(-55, -92, 6.4, 0, TAU);
+    c.arc(-63, -93, 5.8, 0, TAU);
     c.fill();
     c.restore();
 
-    // 眼睛：半眯着，瞳孔靠右，望着窗外的夜空
+    // 脸整体放大一点：眼睛、眉毛、鼻子一起放大 1.15 倍
+    c.save();
+    c.translate(0, -121);
+    c.scale(1.15, 1.15);
+    c.translate(0, 121);
+    // 眼睛：照着参考图——半眯的圆角眼白 + 挂在粗眼睑下的黑色半圆瞳孔，视线偏向窗边
     const eye = (x, y, tilt) => {
       c.save();
       c.translate(x, y);
       c.rotate(tilt);
       if (blinking) {
         c.strokeStyle = line;
-        c.lineWidth = 4.2;
+        c.lineWidth = 4.4;
         c.lineCap = "round";
         c.beginPath();
-        c.moveTo(-16, 0);
-        c.quadraticCurveTo(0, 4, 16, -1);
+        c.moveTo(-19, 0);
+        c.quadraticCurveTo(0, 5, 19, -1);
         c.stroke();
       } else {
         const eyePath = () => {
           c.beginPath();
-          c.moveTo(-18, -5.5);
-          c.lineTo(18, -5.5);
-          c.quadraticCurveTo(15, 8.5, 0, 9.5);
-          c.quadraticCurveTo(-14, 8.5, -18, -5.5);
+          c.moveTo(-19, -9);
+          c.lineTo(19, -9);
+          c.quadraticCurveTo(21, 2, 15, 8);
+          c.quadraticCurveTo(0, 13, -15, 8);
+          c.quadraticCurveTo(-21, 2, -19, -9);
           c.closePath();
         };
-        c.fillStyle = "#f4f8f2";
+        c.fillStyle = "#f3f7f1";
         eyePath();
         c.fill();
         c.save();
@@ -2039,25 +2046,26 @@
         c.clip();
         c.fillStyle = line;
         c.beginPath();
-        c.arc(8, 1.5, 6, 0, TAU);
+        c.arc(8, -8, 10.5, 0, Math.PI);
+        c.closePath();
         c.fill();
         c.restore();
         c.strokeStyle = line;
-        c.lineWidth = 3.6;
+        c.lineWidth = 3.8;
         c.lineJoin = "round";
         eyePath();
         c.stroke();
-        c.lineWidth = 4.8;
         c.lineCap = "round";
+        c.lineWidth = 7;
         c.beginPath();
-        c.moveTo(-21, -6.5);
-        c.lineTo(21, -7.5);
+        c.moveTo(-22, -10);
+        c.lineTo(22, -11);
         c.stroke();
       }
       c.restore();
     };
-    eye(-31, -146, -.06);
-    eye(25, -148, .05);
+    eye(-32, -146, -.05);
+    eye(24, -148, .04);
 
     // 眉毛（一高一低的小得意）
     c.strokeStyle = line;
@@ -2081,45 +2089,52 @@
     c.quadraticCurveTo(8, -119, 12, -128);
     c.stroke();
 
-    // 粉色腮红
-    [[-58, -118], [54, -118]].forEach(([x, y]) => {
+    c.restore();
+
+    // 小腮红（酒窝）：更小、更靠近脸中间
+    [[-44, -112], [42, -112]].forEach(([x, y]) => {
       c.fillStyle = "#ff64ad";
       c.strokeStyle = line;
-      c.lineWidth = 3.6;
+      c.lineWidth = 3.2;
       c.beginPath();
-      c.arc(x, y, 18.5, 0, TAU);
+      c.arc(x, y, 13, 0, TAU);
       c.fill();
       c.stroke();
     });
 
-    // 厚厚的粉色嘴唇
+    // 厚厚的粉色嘴唇（始终闭着，只有一条唇缝）
     c.save();
+    c.translate(0, -121);
+    c.scale(1.15, 1.15);
+    c.translate(0, 121);
     c.lineJoin = "round";
-    c.fillStyle = "#ff70b8";
     c.strokeStyle = line;
     c.lineWidth = 3.8;
+    const lipGrad = c.createLinearGradient(0, -110, 0, -62);
+    lipGrad.addColorStop(0, "#ff84c5");
+    lipGrad.addColorStop(.55, "#ff67b4");
+    lipGrad.addColorStop(1, "#f252a2");
+    c.fillStyle = lipGrad;
     c.beginPath();
-    c.moveTo(-27, -92);
-    c.quadraticCurveTo(-23, -107, -9, -104);
-    c.quadraticCurveTo(0, -101, 9, -104);
-    c.quadraticCurveTo(23, -107, 27, -92);
-    c.quadraticCurveTo(14, -84, 0, -85);
-    c.quadraticCurveTo(-14, -84, -27, -92);
+    c.moveTo(-30, -92);
+    c.quadraticCurveTo(-25, -110, -9, -106);
+    c.quadraticCurveTo(0, -103, 9, -106);
+    c.quadraticCurveTo(25, -110, 30, -92);
+    c.quadraticCurveTo(23, -74, 0, -73);
+    c.quadraticCurveTo(-23, -74, -30, -92);
     c.closePath();
     c.fill();
     c.stroke();
+    c.lineCap = "round";
+    c.lineWidth = 3.2;
     c.beginPath();
     c.moveTo(-26, -92);
-    c.quadraticCurveTo(0, -65, 26, -92);
-    c.quadraticCurveTo(13, -86, 0, -86);
-    c.quadraticCurveTo(-13, -86, -26, -92);
-    c.closePath();
-    c.fill();
+    c.quadraticCurveTo(0, -97, 26, -92);
     c.stroke();
+    c.fillStyle = "rgba(255,226,242,.5)";
     c.beginPath();
-    c.moveTo(-25, -91);
-    c.quadraticCurveTo(0, -95, 25, -91);
-    c.stroke();
+    c.ellipse(-2, -80, 8, 2.4, 0, 0, TAU);
+    c.fill();
     c.restore();
 
     // 圣诞帽：红帽身 + 白毛帽檐 + 垂下的绒球
@@ -2127,21 +2142,21 @@
     c.lineJoin = "round";
     c.fillStyle = "#e0261f";
     c.beginPath();
-    c.moveTo(-64, -188);
-    c.bezierCurveTo(-60, -228, -8, -254, 46, -242);
-    c.bezierCurveTo(74, -236, 90, -216, 92, -198);
-    c.bezierCurveTo(92, -178, 82, -162, 70, -154);
-    c.bezierCurveTo(58, -170, 30, -186, -64, -188);
+    c.moveTo(-64, -197);
+    c.bezierCurveTo(-60, -237, -8, -263, 46, -251);
+    c.bezierCurveTo(74, -245, 90, -225, 92, -207);
+    c.bezierCurveTo(92, -187, 82, -171, 70, -163);
+    c.bezierCurveTo(58, -179, 30, -195, -64, -197);
     c.closePath();
     c.fill();
     c.fillStyle = "rgba(120,16,12,.28)";
     c.beginPath();
-    c.moveTo(62, -234);
-    c.bezierCurveTo(88, -222, 96, -198, 92, -182);
-    c.bezierCurveTo(86, -192, 78, -216, 62, -234);
+    c.moveTo(62, -243);
+    c.bezierCurveTo(88, -231, 96, -207, 92, -191);
+    c.bezierCurveTo(86, -201, 78, -225, 62, -243);
     c.closePath();
     c.fill();
-    const brim = [[-62, -182, 21], [-40, -192, 22], [-12, -197, 22], [14, -196, 21], [38, -188, 19]];
+    const brim = [[-70, -190, 21], [-46, -200, 22], [-16, -206, 23], [14, -205, 21], [42, -197, 19]];
     c.fillStyle = "#f8f5ef";
     brim.forEach(([x, y, r]) => {
       c.beginPath();
@@ -2156,11 +2171,11 @@
     });
     c.fillStyle = "#f8f5ef";
     c.beginPath();
-    c.arc(76, -155, 23, 0, TAU);
+    c.arc(78, -164, 23, 0, TAU);
     c.fill();
     c.fillStyle = "rgba(170,170,166,.32)";
     c.beginPath();
-    c.arc(80, -147, 13, 0, TAU);
+    c.arc(82, -156, 13, 0, TAU);
     c.fill();
     c.restore();
 
@@ -2170,11 +2185,11 @@
     c.lineJoin = "round";
     const rightArm = () => {
       c.beginPath();
-      c.moveTo(62, -108);
-      c.quadraticCurveTo(96, -104, 95, -118);
-      c.lineTo(93, -134);
-      c.moveTo(93, -134);
-      c.lineTo(92, -150);
+      c.moveTo(68, -100);
+      c.quadraticCurveTo(98, -98, 97, -110);
+      c.lineTo(95, -124);
+      c.moveTo(95, -124);
+      c.lineTo(94, -138);
     };
     c.strokeStyle = line;
     c.lineWidth = 12;
@@ -2904,14 +2919,44 @@
       c.lineTo(gx + gw, gy);
       c.stroke();
     };
-    drawGift(W * .03, H * .925, W * .09, H * .062, "#c2463f", "#8a2a27", "#e0655c", "#e3b25e", "#ffe0a0", "dots");
-    drawGift(W * .118, H * .945, W * .062, H * .045, "#2f8a68", "#1c5c46", "#49ad86", "#f2cc82", "#ffe6b4", "stripes");
-    drawGift(W * .665, H * .93, W * .095, H * .06, "#d7a04c", "#94682a", "#efc574", "#bd3d36", "#e26a5e", "dots");
-    drawGift(W * .595, H * .948, W * .05, H * .034, "#b8453f", "#7c2a27", "#d9635b", "#f2cc82", "#ffe6b4", null);
+    // 礼物盒用同一单位（横向比例）定宽高，手机竖屏下也是方方正正的立方体，而不是被拉得又高又扁
+    const gU = W < 700 ? W * .115 : Math.min(W * .1, H * .105);
+    drawGift(W * .03, H * .925, gU, gU * .82, "#c2463f", "#8a2a27", "#e0655c", "#e3b25e", "#ffe0a0", "dots");
+    drawGift(W * .16, H * .945, gU * .68, gU * .56, "#2f8a68", "#1c5c46", "#49ad86", "#f2cc82", "#ffe6b4", "stripes");
+    drawGift(W * .645, H * .93, gU * .95, gU * .78, "#d7a04c", "#94682a", "#efc574", "#bd3d36", "#e26a5e", "dots");
+    drawGift(W * .575, H * .948, gU * .52, gU * .42, "#b8453f", "#7c2a27", "#d9635b", "#f2cc82", "#ffe6b4", null);
 
-    // —— 小家伙站在窗边，看着窗外的夜空 ——
-    const charH = Math.min(W * .9, H * .44);
-    drawPreludeCharacter(c, W * .32, H * .94, charH, t);
+    // —— 图片里的绿色小家伙（原图抠图贴纸）站在窗边，看着窗外的夜空，会轻轻晃动与呼吸 ——
+    const friend = preludeState.friendSprite;
+    if (friend && friend.complete && friend.naturalWidth) {
+      const charH = Math.min(W * .82, H * .46);
+      const charW = charH * friend.naturalWidth / friend.naturalHeight;
+      const charX = W * .34;
+      const charY = H * .945;
+      const bob = Math.sin(t * 2.1) * 2.6;
+      const breathe = 1 + Math.sin(t * 2.1 - .6) * .01;
+      // 身后柔和的暖光 + 脚下的落地阴影，让角色贴在房间地面上、融入暖灯氛围
+      const backGlow = c.createRadialGradient(charX, charY - charH * .55, 0, charX, charY - charH * .55, charH * .78);
+      backGlow.addColorStop(0, "rgba(255,206,130,.12)");
+      backGlow.addColorStop(1, "rgba(255,206,130,0)");
+      c.fillStyle = backGlow;
+      c.beginPath();
+      c.arc(charX, charY - charH * .55, charH * .78, 0, TAU);
+      c.fill();
+      c.fillStyle = "rgba(0,0,0,.36)";
+      c.beginPath();
+      c.ellipse(charX, charY - 3, charW * .36, charH * .045, 0, 0, TAU);
+      c.fill();
+      c.save();
+      c.translate(charX, charY + bob);
+      c.rotate(Math.sin(t * 1.25) * .014);
+      c.scale(breathe, breathe);
+      c.drawImage(friend, -charW / 2, -charH, charW, charH);
+      c.restore();
+    } else {
+      const charH = Math.min(W * .86, H * .44);
+      drawPreludeCharacter(c, W * .33, H * .94, charH, t);
+    }
 
     c.restore();
   }
@@ -3148,11 +3193,25 @@
     preludeState.trailCount = 0;
     preludeState.santa = null;
     preludeState.active = true;
-    const now = performance.now();
-    preludeState.startTime = now;
-    preludeState.lastTime = now;
-    cancelAnimationFrame(preludeState.frameId);
-    preludeState.frameId = requestAnimationFrame(drawPreludeFrame);
+    // 加载原图角色贴纸，加载完成（或最多等 0.8 秒）后再开始计时，保证第一帧就能看到小家伙。
+    const friend = new Image();
+    friend.decoding = "async";
+    preludeState.friendSprite = friend;
+    let begun = false;
+    const begin = () => {
+      if (begun || !state.preludeActive) return;
+      begun = true;
+      const now = performance.now();
+      preludeState.startTime = now;
+      preludeState.lastTime = now;
+      cancelAnimationFrame(preludeState.frameId);
+      preludeState.frameId = requestAnimationFrame(drawPreludeFrame);
+    };
+    friend.onload = begin;
+    friend.onerror = begin;
+    friend.src = "assets/prelude-friend.png?v=2";
+    if (friend.complete && friend.naturalWidth) begin();
+    window.setTimeout(begin, 800);
   }
 
   function finishPrelude(skipped = false) {
