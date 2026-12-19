@@ -256,6 +256,7 @@
     preludeActive: false,
     runnerOpen: false,
     sleuthOpen: false,
+    chaseActive: false,
     runner: null
   };
 
@@ -279,7 +280,7 @@
       return {
         v: 1,
         sleuthDone: !!data.sleuthDone,
-        caughtSanta: !!data.caughtSanta,
+        caughtSanta: !!(data.caughtSanta || data.sleuthDone),
         sleuth: data.sleuth && typeof data.sleuth === "object" ? data.sleuth : null,
         runner: data.runner && typeof data.runner === "object" ? data.runner : null,
         savedAt: Number(data.savedAt) || 0
@@ -352,6 +353,8 @@
 
   function markSleuthDone() {
     progress.sleuthDone = true;
+    // 通关整段剧情意味着已在第 4 站拦下幻影（抓住过圣诞老人）：回忆 / 礼物 / 愿望 / 树上的礼物与图片一并解锁
+    progress.caughtSanta = true;
     progress.sleuth = null;
     writeProgress();
     applyProgressUi(true);
@@ -4541,42 +4544,54 @@
     }
     markSleuthDone();
     playChime("open");
-    showToast("圣诞寻踪通关！「抓圣诞老人」已解锁 · 去把他追回来吧", 4400);
+    showToast("圣诞寻踪通关！回忆、礼物与愿望已解锁 · 「抓圣诞老人」也已开放，可随时再挑战", 4600);
     window.setTimeout(() => {
       if (state.phase === "magic" && !state.sleuthOpen && !state.runnerOpen) runnerBtn.focus({ preventScroll: true });
     }, 180);
   }
 
   // 推理游戏里找到圣诞老人、他撒腿逃跑：无缝切进跑酷，倒计时直接开追
-  function startRunnerFromSleuth() {
-    if (!state.sleuthOpen) return;
-    state.sleuthOpen = false;
-    app.dataset.sleuth = "false";
-    sleuthMode.setAttribute("aria-hidden", "true");
-    if (state.runner) state.runner.closeSleuth();
+  // 圣诞寻踪第 4 站：幻影夺路而逃 → 直接在寻踪里开跑跑酷追捕（不离开剧情）；
+  // 拦下幻影后由 closeRunner("finished") 回到寻踪继续第 4 站结尾，并无缝衔接第 5 站「冰封旧工坊」。
+  function startChaseFromSleuth() {
+    if (!state.sleuthOpen || state.runnerOpen || !state.runner) return;
     state.runnerOpen = true;
+    state.chaseActive = true;
     app.dataset.runner = "true";
     runnerMode.setAttribute("aria-hidden", "false");
     playChime("open");
-    state.runner.open({ autoStart: true });
+    state.runner.open({ autoStart: true, storyChase: true });
   }
 
   function closeRunner(reason = "quit") {
     if (!state.runnerOpen) return;
+    const wasChase = state.chaseActive;
     state.runnerOpen = false;
+    state.chaseActive = false;
     app.dataset.runner = "false";
     runnerMode.setAttribute("aria-hidden", "true");
     if (state.runner) state.runner.close();
+    if (wasChase) {
+      if (reason === "finished") {
+        // 拦下幻影：回到圣诞寻踪，继续第 4 站结尾剧情并衔接第 5 站
+        playChime("open");
+        if (state.runner) state.runner.resumeSleuthAfterChase();
+      } else {
+        // 追捕途中暂停并返回主页面：寻踪进度已自动保存到「追上去」这一步
+        closeSleuth("saved");
+      }
+      return;
+    }
     positionWorldObjects(performance.now() / 1000);
     resumeSceneLoop();
     playChime("fold");
     if (reason === "finished") {
-      showToast("抓到圣诞老人啦！回忆、礼物与愿望全部解锁 · 圣诞快乐", 4400);
+      showToast("抓到圣诞老人啦！回忆、礼物与愿望都已解锁 · 圣诞快乐", 4400);
     } else if (progress.runner) {
       showToast("跑酷进度已自动保存 · 下次进入「抓圣诞老人」可以继续追赶", 3200);
     }
     window.setTimeout(() => {
-      if (state.phase === "magic" && !state.runnerOpen) runnerBtn.focus({ preventScroll: true });
+      if (state.phase === "magic" && !state.runnerOpen && !state.sleuthOpen) runnerBtn.focus({ preventScroll: true });
     }, 140);
   }
 
@@ -6963,6 +6978,7 @@
         onClose: reason => closeRunner(reason),
         onSleuthClose: reason => closeSleuth(reason),
         onSleuthComplete: () => completeSleuth(),
+        onSleuthChase: () => startChaseFromSleuth(),
         onRunnerCaught: () => markSantaCaught(),
         sleuthStore,
         runnerStore,

@@ -203,9 +203,9 @@ try {
   await click("#treeHit"); await wait(400);
   assert(await evaluate("document.querySelector('#app').dataset.expanded === 'false'"), "未解锁时点击树身不应展开");
   // 树上的卡片与礼物：点击只会提示上锁，不会打开照片或礼物
-  await evaluate("window.__magicChristmas.unlockAll(); window.__magicChristmas.resetProgress(); window.__magicChristmas.unlockRunner();").catch(() => {});
+  await evaluate("window.__magicChristmas.resetProgress()");
   await wait(200);
-  const resetOk = await evaluate("(() => { const p = window.__magicChristmas.getProgress(); return !p.caughtSanta && p.sleuthDone; })()");
+  const resetOk = await evaluate("(() => { const p = window.__magicChristmas.getProgress(); return !p.caughtSanta && !p.sleuthDone && !p.sleuth && !p.runner; })()");
   assert(resetOk, "调试接口重置进度失败");
   await click("#sleuthBtn"); await wait(900);
 
@@ -371,10 +371,83 @@ try {
   await storyNext();
   await waitStepReady(3, "choice");
   await option(1);
-  await waitStoryReady(4, "封锁所有出口");
-  await screenshot("sleuth-45-mist-caught");
+  // 拦截正确 → 进入「追上去！」追捕步骤：先在寻踪字幕卡里点按钮，再切进跑酷追捕（不离开剧情）
+  await waitFor("window.__santaSleuth.snapshot().mode === 'story' && window.__santaSleuth.snapshot().step === 4 && window.__santaSleuth.snapshot().storyVisible", 5000);
+  await wait(260);
+  s = await sSnap();
+  assert(s.stepType === "chase" && s.storyTitle.includes("幻影夺路而逃"), "拦截后应出现追捕步骤「幻影夺路而逃」", s);
+  await screenshot("sleuth-44b-mist-chase");
   await storyNext();
-  await waitStoryReady(5, "新的寻踪之路");
+  await waitFor("document.querySelector('#app').dataset.runner === 'true' && ['countdown','playing'].includes(window.__catchSanta.debug.snapshot().mode)", 5000);
+  await wait(320);
+  let chaseUi = await evaluate(`({
+    runner: document.querySelector('#app').dataset.runner,
+    sleuth: document.querySelector('#app').dataset.sleuth,
+    sleuthHidden: document.querySelector('#sleuthMode').getAttribute('aria-hidden'),
+    sleuthActive: window.__santaSleuth.snapshot().active,
+    chasing: window.__santaSleuth.snapshot().chasing,
+    sleuthStage: window.__santaSleuth.snapshot().stage,
+    startVisible: document.querySelector('#runStart').classList.contains('is-visible'),
+    countdown: document.querySelector('#runCountdown').textContent,
+    progress: window.__magicChristmas.getProgress(),
+  })`);
+  assert(chaseUi.runner === "true" && chaseUi.sleuth === "true" && chaseUi.sleuthHidden === "false" && chaseUi.sleuthActive && chaseUi.chasing && chaseUi.sleuthStage === 3, "第 4 站追捕应在寻踪里直接开跑跑酷", chaseUi);
+  assert(!chaseUi.startVisible, "剧情追捕不应停在跑酷开始面板", chaseUi);
+  assert(chaseUi.progress.caughtSanta === false && !chaseUi.progress.runner, "拦下幻影之前不应解锁回忆，也不应写入主页面跑酷检查点", chaseUi.progress);
+  await screenshot("sleuth-45-mist-chase-countdown");
+  // 追捕途中暂停 → 保存并返回主页面：寻踪进度自动保存到「追上去」这一步
+  await click("#runPauseBtn"); await wait(360);
+  assert((await rSnap()).mode === "paused", "剧情追捕中应可随时暂停");
+  await screenshot("sleuth-45b-chase-paused");
+  await click("#runQuitBtn"); await wait(700);
+  const chaseQuit = await evaluate(`({
+    runner: document.querySelector('#app').dataset.runner,
+    sleuth: document.querySelector('#app').dataset.sleuth,
+    phase: document.querySelector('#app').dataset.phase,
+    toast: document.querySelector('#toast').textContent,
+    saved: window.__magicChristmas.getProgress().sleuth,
+    checkpoint: window.__magicChristmas.getProgress().runner,
+  })`);
+  assert(chaseQuit.runner === "false" && chaseQuit.sleuth === "false" && chaseQuit.phase === "magic", "追捕途中暂停返回应回到主页面", chaseQuit);
+  assert(chaseQuit.saved && chaseQuit.saved.stage === 3 && chaseQuit.saved.phase === "steps" && chaseQuit.saved.step === 4 && !chaseQuit.checkpoint, "追捕中途退出应把寻踪存档停在「追上去」这一步", chaseQuit);
+  assert(chaseQuit.toast.includes("自动保存"), "追捕中途退出应有自动保存提示", chaseQuit.toast);
+  // 再次进入圣诞寻踪：自动恢复第 4 站的追捕步骤，点「追上去！」重新开追
+  await click("#sleuthBtn"); await wait(900);
+  s = await sSnap();
+  assert(s.active && s.stage === 3 && s.mode === "story" && s.stepType === "chase" && s.storyVisible && s.storyTitle.includes("幻影夺路而逃"), "再次进入应恢复第 4 站的追捕步骤", s);
+  await storyNext();
+  await waitFor("document.querySelector('#app').dataset.runner === 'true' && ['countdown','playing'].includes(window.__catchSanta.debug.snapshot().mode)", 5000);
+  await dbg("skipCountdown"); await wait(220);
+  await dbg("freeze", true);
+  await dbg("jumpTo", 178.4);
+  let chaseRun = await dbg("botRun", 1.8);
+  assert(chaseRun.mode === "catch" || chaseRun.mode === "finish", "跑满 3 分钟应拦下幻影", chaseRun);
+  let chaseProg = await progress();
+  assert(chaseProg.caughtSanta === true && chaseProg.sleuthDone === false, "拦下幻影（抓住圣诞老人）后回忆应立即解锁", chaseProg);
+  chaseRun = await dbg("botRun", 3.8);
+  assert(chaseRun.mode === "finish" && chaseRun.finishVisible, "拦下幻影后应弹出结算面板", chaseRun);
+  await wait(420);
+  const chaseFinishUi = await evaluate(`({
+    title: document.querySelector('#runFinishTitle').textContent,
+    kicker: document.querySelector('#runFinishKicker').textContent,
+    sub: document.querySelector('#runFinishSub').textContent,
+    endText: document.querySelector('#runEndBtn').textContent.trim(),
+  })`);
+  assert(chaseFinishUi.title === "拦住幻影啦！" && chaseFinishUi.kicker.includes("幻影被拦下") && chaseFinishUi.endText.includes("继续追查真相"), "剧情追捕的结算面板应衔接后续剧情", chaseFinishUi);
+  await screenshot("sleuth-45c-chase-finish");
+  // 点「继续追查真相」→ 回到寻踪继续第 4 站结尾剧情 → 无缝进入第 5 站
+  await click("#runEndBtn"); await wait(650);
+  const chained = await evaluate(`({
+    runner: document.querySelector('#app').dataset.runner,
+    sleuth: document.querySelector('#app').dataset.sleuth,
+    active: window.__santaSleuth.snapshot().active,
+    chasing: window.__santaSleuth.snapshot().chasing,
+  })`);
+  assert(chained.runner === "false" && chained.sleuth === "true" && chained.active && !chained.chasing, "拦下幻影后应回到圣诞寻踪而不是退回主页面", chained);
+  await waitStoryReady(5, "幻影被拦下了");
+  await screenshot("sleuth-45d-caught-story");
+  await storyNext();
+  await waitStoryReady(6, "新的寻踪之路");
   const noteText = await evaluate("document.querySelector('#sleuthStoryLines').textContent");
   assert(noteText.includes("真正的圣诞老人，被封印在圣诞雪原的终极禁地"), "禁锢纸条内容缺失", noteText);
   await screenshot("sleuth-46-mist-note");
@@ -480,7 +553,7 @@ try {
   await waitFor("document.querySelector('#app').dataset.sleuth === 'false' && document.querySelector('#app').dataset.phase === 'magic'", 3000);
   await wait(700);
 
-  // —— 4. 通关寻踪后：退回主页面并解锁「抓圣诞老人」，回忆仍上锁 ——
+  // —— 4. 通关寻踪后：退回主页面，解锁「抓圣诞老人」，回忆 / 礼物 / 愿望也已解锁（第 4 站追捕时已抓住圣诞老人） ——
   let prog = await progress();
   let mainState = await evaluate(`({
     sleuth: document.querySelector('#app').dataset.sleuth,
@@ -491,13 +564,20 @@ try {
     runnerAria: document.querySelector('#runnerBtn').getAttribute('aria-label'),
     savedSleuth: window.__magicChristmas.getProgress().sleuth
   })`);
-  assert(prog.sleuthDone === true && prog.caughtSanta === false && prog.sleuth === null, "通关后进度应为 sleuthDone 且清除寻踪存档", prog);
-  assert(mainState.sleuth === "false" && mainState.runnerLocked === "false" && mainState.locked === "true", "通关后应回到主页面并仅解锁抓圣诞老人", mainState);
-  assert(mainState.toast.includes("抓圣诞老人") && mainState.toast.includes("解锁") && mainState.toastVisible, "通关提示缺失", mainState);
+  assert(prog.sleuthDone === true && prog.caughtSanta === true && prog.sleuth === null, "通关后进度应为 sleuthDone + caughtSanta 且清除寻踪存档", prog);
+  assert(mainState.sleuth === "false" && mainState.runnerLocked === "false" && mainState.locked === "false", "通关后应回到主页面并解锁抓圣诞老人与全部回忆", mainState);
+  assert(mainState.toast.includes("回忆") && mainState.toast.includes("解锁") && mainState.toastVisible, "通关提示缺失", mainState);
   await screenshot("sleuth-84-main-runner-unlocked");
-  // 此时回忆仍然上锁
-  await click("#expandBtn"); await wait(450);
-  assert(await evaluate("document.querySelector('#app').dataset.expanded === 'false'"), "只通关寻踪、还没抓到圣诞老人时回忆应保持上锁");
+  // 过完剧情后：展开回忆 / 拆礼物 / 许个愿望 都能打开
+  await click("#expandBtn"); await wait(850);
+  assert(await evaluate("document.querySelector('#app').dataset.expanded === 'true'"), "过完剧情后展开回忆应可用");
+  await click("#expandBtn"); await wait(650);
+  await click("#giftBtn"); await wait(500);
+  assert(await evaluate("document.querySelector('#app').dataset.gifts === 'true'"), "过完剧情后拆礼物应可用");
+  await click("#exitGifts"); await wait(420);
+  await click("#wishBtn"); await wait(600);
+  assert(await evaluate("document.querySelector('#app').dataset.greeting === 'true'"), "过完剧情后许个愿望应可用");
+  await click("#exitGreeting"); await wait(500);
 
   // —— 5. 自动保存：刷新页面后跳过开场，解锁状态保留 ——
   await send("Page.navigate", { url: baseUrl + (baseUrl.includes("?") ? "&" : "?") + "reload=" + Date.now() });
@@ -506,7 +586,7 @@ try {
   await click("#skipIntroBtn");
   await enterMainPage();
   const afterReload = await evaluate("({ runnerLocked: document.querySelector('#app').dataset.runnerLocked, locked: document.querySelector('#app').dataset.locked, progress: window.__magicChristmas.getProgress() })");
-  assert(afterReload.runnerLocked === "false" && afterReload.locked === "true" && afterReload.progress.sleuthDone === true, "刷新后应保留寻踪通关与解锁状态", afterReload);
+  assert(afterReload.runnerLocked === "false" && afterReload.locked === "false" && afterReload.progress.sleuthDone === true && afterReload.progress.caughtSanta === true, "刷新后应保留寻踪通关与解锁状态", afterReload);
   // 再次打开寻踪：已通关且存档已清空 → 从开场卡片重新开始
   await click("#sleuthBtn"); await wait(800);
   s = await sSnap();
@@ -515,7 +595,7 @@ try {
   await wait(520);
   assert(await evaluate("document.querySelector('#app').dataset.sleuth === 'false' && !window.__santaSleuth.snapshot().active"), "Esc 未关闭开场卡片");
 
-  // —— 6. 抓圣诞老人：暂停 / 自动保存检查点 / 继续追赶 / 抓到后解锁回忆 ——
+  // —— 6. 主页面「抓圣诞老人」：暂停 / 自动保存检查点 / 继续追赶 / 结算回主页面 ——
   await click("#runnerBtn"); await wait(900);
   let r = await rSnap();
   assert(r.mode === "ready" && r.startVisible && !r.continueVisible && r.startText === "开始追赶", "首次进入跑酷不应出现继续按钮", r);
@@ -535,7 +615,7 @@ try {
   await screenshot("sleuth-90-runner-paused");
   await click("#runQuitBtn"); await wait(650);
   let back = await evaluate("({ runner: document.querySelector('#app').dataset.runner, locked: document.querySelector('#app').dataset.locked, toast: document.querySelector('#toast').textContent })");
-  assert(back.runner === "false" && back.locked === "true" && back.toast.includes("自动保存"), "暂停返回主页面时应保留锁并提示已自动保存", back);
+  assert(back.runner === "false" && back.locked === "false" && back.toast.includes("自动保存"), "暂停返回主页面时应提示已自动保存，解锁状态保持不变", back);
   // 再次进入：出现「继续上次追赶」
   await click("#runnerBtn"); await wait(900);
   r = await rSnap();
@@ -559,6 +639,8 @@ try {
   r = await dbg("botRun", 3.6);
   assert(r.mode === "finish" && r.finishVisible, "抓完后应弹出结算面板", r);
   await wait(500);
+  const normalFinishUi = await evaluate(`({ title: document.querySelector('#runFinishTitle').textContent, endText: document.querySelector('#runEndBtn').textContent.trim() })`);
+  assert(normalFinishUi.title === "抓到圣诞老人啦！" && normalFinishUi.endText === "结束", "主页面跑酷的结算面板文案应保持原样", normalFinishUi);
   await screenshot("sleuth-92-runner-finish");
   await click("#runEndBtn"); await wait(760);
   back = await evaluate(`({
@@ -596,6 +678,22 @@ try {
   await enterMainPage();
   const finalState = await evaluate("({ locked: document.querySelector('#app').dataset.locked, runnerLocked: document.querySelector('#app').dataset.runnerLocked, progress: window.__magicChristmas.getProgress() })");
   assert(finalState.locked === "false" && finalState.runnerLocked === "false" && finalState.progress.caughtSanta === true, "刷新后解锁状态未保留", finalState);
+
+  // —— 8. 旧存档迁移：上一版里已通关剧情（sleuthDone=true, caughtSanta=false）的玩家，升级后回忆应自动解锁 ——
+  await evaluate(`localStorage.setItem("magic-christmas-save-v1", JSON.stringify({ v: 1, sleuthDone: true, caughtSanta: false, sleuth: null, runner: null, savedAt: Date.now() }))`);
+  await send("Page.navigate", { url: baseUrl + (baseUrl.includes("?") ? "&" : "?") + "migrate=" + Date.now() });
+  await waitFor("document.readyState !== 'loading' && !!window.__magicChristmas", 30000);
+  await waitFor("document.querySelector('#app').dataset.prelude === 'playing'", 6000);
+  await click("#skipIntroBtn");
+  await enterMainPage();
+  const migrated = await evaluate("({ locked: document.querySelector('#app').dataset.locked, runnerLocked: document.querySelector('#app').dataset.runnerLocked, progress: window.__magicChristmas.getProgress() })");
+  assert(migrated.locked === "false" && migrated.runnerLocked === "false" && migrated.progress.caughtSanta === true, "旧存档通关后应自动解锁回忆 / 礼物 / 愿望", migrated);
+  await click("#giftBtn"); await wait(500);
+  assert(await evaluate("document.querySelector('#app').dataset.gifts === 'true'"), "旧存档迁移后拆礼物应可用");
+  await click("#exitGifts"); await wait(420);
+  await click("#wishBtn"); await wait(600);
+  assert(await evaluate("document.querySelector('#app').dataset.greeting === 'true'"), "旧存档迁移后许个愿望应可用");
+  await click("#exitGreeting"); await wait(400);
 
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SLEUTH_TEST_OK", JSON.stringify({ viewport: [testWidth, testHeight] }));

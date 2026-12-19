@@ -266,6 +266,7 @@
     soundPulse: 0,
     attract: false,
     pendingAutoStart: false,
+    storyChase: false,       // 圣诞寻踪第 4 站里的追捕：结束后回到寻踪剧情，而不是主页面
   };
 
   const fx = [];
@@ -307,7 +308,7 @@
     }
   }
   function saveRunnerCheckpoint() {
-    if (!bridge || !bridge.runnerStore) return;
+    if (!bridge || !bridge.runnerStore || run.storyChase) return;
     if (run.attract) return;
     if (run.mode !== "playing" && run.mode !== "paused" && run.mode !== "countdown") return;
     if (run.time < 1) return;
@@ -414,6 +415,9 @@
     els.endBtn = $("#runEndBtn");
     els.againBtn = $("#runAgainBtn");
     els.continueBtn = $("#runContinueBtn");
+    els.finishKicker = $("#runFinishKicker");
+    els.finishTitle = $("#runFinishTitle");
+    els.finishSub = $("#runFinishSub");
     els.finishGifts = $("#runFinishGifts");
     els.finishScore = $("#runFinishScore");
     g = els.canvas.getContext("2d");
@@ -469,6 +473,7 @@
     if (run.mode !== "closed") return;
     run.frozen = false;
     run.pendingAutoStart = !!(options && options.autoStart);
+    run.storyChase = !!(options && options.storyChase);
     loadImages();
     resize();
     resetToReady();
@@ -484,12 +489,13 @@
   }
 
   function close() {
-    if (run.mode === "playing" || run.mode === "paused" || run.mode === "countdown") saveRunnerCheckpoint();
+    if (!run.storyChase && (run.mode === "playing" || run.mode === "paused" || run.mode === "countdown")) saveRunnerCheckpoint();
     running = false;
     cancelAnimationFrame(rafId);
     rafId = 0;
     run.pendingAutoStart = false;
     run.pendingResume = null;
+    run.storyChase = false;
     run.mode = "closed";
     if (els.root) els.root.dataset.mode = "closed";
     clearHeldInputs();
@@ -1665,7 +1671,7 @@
     setMode("catch");
     updateHud(true);
     // 抓到圣诞老人：清掉跑酷检查点，并通知主页面解锁回忆 / 礼物 / 愿望 / 树上的礼物与图片
-    if (bridge && bridge.runnerStore) bridge.runnerStore.clear();
+    if (bridge && bridge.runnerStore && !run.storyChase) bridge.runnerStore.clear();
     if (bridge && bridge.onRunnerCaught) bridge.onRunnerCaught();
     if (bridge && bridge.tone) {
       [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) => {
@@ -1685,6 +1691,13 @@
   function showFinishPanel() {
     if (run.finishShown) return;
     run.finishShown = 1;
+    const chase = !!run.storyChase;
+    if (els.finishKicker) els.finishKicker.textContent = chase ? "CAUGHT · 幻影被拦下" : "CAUGHT SANTA · 礼物全部追回";
+    if (els.finishTitle) els.finishTitle.textContent = chase ? "拦住幻影啦！" : "抓到圣诞老人啦！";
+    if (els.finishSub) els.finishSub.textContent = chase
+      ? "幻影累得瘫倒在雪地里，被星光结界牢牢困住——继续追查真相，前往冰封的旧工坊。"
+      : "圣诞老人累得倒下了，你稳稳站在他旁边。";
+    if (els.endBtn) els.endBtn.textContent = chase ? "继续追查真相 ›" : "结束";
     els.finishGifts.textContent = fmtInt(run.gifts);
     els.finishScore.textContent = fmtInt(run.score);
     setMode("finish");
@@ -4608,17 +4621,29 @@
           prompt: "幻影正朝哪个出口冲去？抢先封住它！",
           options: [
             { label: "左侧的金雾缺口", sub: "雾气突然翻涌", icon: "🌫" },
-            { label: "右侧的星门出口", sub: "星门的光忽明忽暗", icon: "🚪", correct: true, correctText: "你抢先封住星门出口，幻影一头撞进星光结界！" },
+            { label: "右侧的星门出口", sub: "星门的光忽明忽暗", icon: "🚪", correct: true, correctText: "你识破了幻影的路线，抢在它前面封住星门出口——幻影猛地折返，沿着雪夜公路狂奔！" },
             { label: "头顶的星光长桥", sub: "桥面闪着微光", icon: "🌉" }
           ]
         },
         {
+          type: "chase",
+          kicker: "幻 影 逃 跑",
+          title: "幻影夺路而逃！",
+          lines: [
+            "幻影冲出星门缺口，沿着雪夜公路拼命狂奔——它想带着所有秘密逃进风雪里。",
+            "追上去！左右换道、跳跃、翻滚，跑满 3 分钟把幻影拦下来。拦下它，才能真正拿到线索。"
+          ],
+          button: "追上去！",
+          tone: "twist",
+          art: "twist"
+        },
+        {
           type: "story",
           kicker: "抓 住 幻 影",
-          title: "封锁所有出口",
+          title: "幻影被拦下了",
           lines: [
-            "你抢先封住了星门出口，幻影一头撞进星光结界，被牢牢困住，再也无处可逃。",
-            "被抓住的幻影身体逐渐透明，化作点点星光消散，只留下一张冰封的旧地图和一张残破的禁锢纸条。"
+            "幻影累得瘫倒在雪地里，被星光结界牢牢困住，再也无处可逃。它身上的伪装一片片剥落——破斗篷、空礼物、假路线，全都在星光下现了原形。",
+            "被拦下的幻影身体逐渐透明，化作点点星光消散，只留下一张冰封的旧地图和一张残破的禁锢纸条。"
           ],
           button: "看看它留下了什么",
           art: "caught"
@@ -4881,7 +4906,7 @@
     mode: "closed",        // closed | intro | clues | step | story | fail | ending | transition | paused
     prevMode: "clues",
     stage: 0, step: 0, found: [], seq: [], keypad: "", art: "", page: 0,
-    story: null, answering: false, retrying: false, endingActive: false,
+    story: null, answering: false, retrying: false, endingActive: false, chasing: false,
     sceneT: 0, friendHop: 0, transitionT: 0, nextStage: -1,
     raf: 0, lastNow: 0, toastTimer: 0, dx: 0, dxT: 0, treeShake: 0,
     pendingTimers: new Set()
@@ -5092,6 +5117,7 @@
     sleuth.answering = false;
     sleuth.retrying = false;
     sleuth.endingActive = false;
+    sleuth.chasing = false;
     sleuth.sceneT = 0;
     sleuth.friendHop = 0;
     sleuth.treeShake = 0;
@@ -5206,6 +5232,7 @@
     sleuth.step = index;
     sleuth.answering = false;
     sleuth.endingActive = false;
+    sleuth.chasing = false;
     sleuth.page = 0;
     hideSleuthStory(true);
     if (sEls.hintText) sEls.hintText.textContent = sc.hint;
@@ -5226,6 +5253,32 @@
         art: st.art || ""
       }, {
         onPrimary: () => { hideSleuthStory(); advanceSleuthStep(); }
+      });
+      return;
+    }
+    if (st.type === "chase") {
+      // 追捕步骤：先显示“追上去！”字幕卡，点击后切进跑酷；跑酷抓到后由 resumeSleuthAfterChase 继续下一步
+      sleuth.mode = "story";
+      sEls.root.dataset.mode = "story";
+      sEls.root.classList.remove("is-question");
+      sEls.question.classList.remove("is-active");
+      sEls.hotspots.innerHTML = "";
+      sleuth.art = st.art || "";
+      sleuth.chasing = false;
+      sleuthSave();
+      showSleuthStory({
+        tone: st.tone || "twist",
+        kicker: st.kicker || "追 击",
+        title: st.title || "",
+        lines: st.lines || [],
+        button: st.button || "追上去！",
+        art: st.art || ""
+      }, {
+        onPrimary: () => {
+          hideSleuthStory();
+          sleuth.chasing = true;
+          if (bridge && bridge.onSleuthChase) bridge.onSleuthChase();
+        }
       });
       return;
     }
@@ -5789,6 +5842,12 @@
 
   function sleuthFrame(now) {
     if (!sleuth.active) return;
+    if (sleuth.chasing) {
+      // 跑酷追捕进行中：寻踪层被跑酷盖住，暂停它的帧更新，等拦下幻影后继续
+      sleuth.lastNow = now;
+      sleuth.raf = requestAnimationFrame(sleuthFrame);
+      return;
+    }
     const dtRaw = Math.min(.1, Math.max(.001, (now - sleuth.lastNow) / 1000));
     sleuth.lastNow = now;
     if (sleuth.mode !== "paused") {
@@ -5851,6 +5910,7 @@
     sleuth.active = false;
     sleuth.mode = "closed";
     sleuth.answering = false;
+    sleuth.chasing = false;
     cancelAnimationFrame(sleuth.raf);
     sleuth.raf = 0;
     window.clearTimeout(sleuth.toastTimer);
@@ -5997,6 +6057,7 @@
       art: sleuth.art,
       page: sleuth.page,
       answering: !!sleuth.answering,
+      chasing: !!sleuth.chasing,
       saved: !!(bridge && bridge.sleuthStore && bridge.sleuthStore.load())
     };
   }
@@ -7559,6 +7620,13 @@
       openSleuth,
       closeSleuth,
       handleSleuthKey,
+      resumeSleuthAfterChase() {
+        if (!sleuth.active) return;
+        sleuth.chasing = false;
+        sleuth.answering = false;
+        sleuth.lastNow = performance.now();
+        advanceSleuthStep();
+      },
       isSleuthOpen() { return sleuth.active; },
       getSleuthSnapshot: sleuthSnapshot,
       autoPause() { if (run.mode === "playing" || run.mode === "countdown") pause(); },

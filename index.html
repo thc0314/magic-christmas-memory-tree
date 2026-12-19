@@ -29,8 +29,8 @@
   <meta itemprop="description" content="轻触展开一片绿色记忆星系，把回忆卡片、礼物和圣诞祝福送给特别的 TA。">
   <meta itemprop="image" content="https://thc0314.github.io/magic-christmas-memory-tree/share-cover-green.jpg">
   <link rel="preload" as="image" href="assets/prelude-friend.png?v=4">
-  <link rel="stylesheet" href="styles.css?v=sleuth-story-8">
-  <link rel="stylesheet" href="runner.css?v=sleuth-story-8">
+  <link rel="stylesheet" href="styles.css?v=chase-story-9">
+  <link rel="stylesheet" href="runner.css?v=chase-story-9">
   <noscript><style>#app[data-prelude="playing"] .intro { opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; } #app[data-prelude="playing"] .prelude { display: none !important; }</style></noscript>
 </head>
 <body>
@@ -641,9 +641,9 @@
         </div>
 
         <div class="run-finish" id="runFinish" role="dialog" aria-modal="true" aria-labelledby="runFinishTitle" aria-hidden="true">
-          <p class="run-finish-kicker">CAUGHT SANTA · 礼物全部追回</p>
+          <p class="run-finish-kicker" id="runFinishKicker">CAUGHT SANTA · 礼物全部追回</p>
           <h2 id="runFinishTitle">抓到圣诞老人啦！</h2>
-          <p class="run-finish-sub">圣诞老人累得倒下了，你稳稳站在他旁边。</p>
+          <p class="run-finish-sub" id="runFinishSub">圣诞老人累得倒下了，你稳稳站在他旁边。</p>
           <div class="run-finish-stats">
             <span><i aria-hidden="true">⏱</i><b>3:00</b><em>追了整整三分钟</em></span>
             <span><i aria-hidden="true">🎁</i><b id="runFinishGifts">0</b><em>追回的礼物</em></span>
@@ -754,9 +754,9 @@
         <h2 id="sheetTitle">把回忆挂上圣诞树</h2>
         <div class="sheet-steps">
           <div><b>01</b><span><strong>序幕与解锁</strong>开场可以点右上角“跳过开场”直达圣诞树；回忆、礼物、愿望与树上的礼物和图片默认上锁，要先在“抓圣诞老人”里抓到圣诞老人。</span></div>
-          <div><b>02</b><span><strong>圣诞寻踪</strong>七站追踪推理：雪道寻踪 → 林间搜证 → 暖屋解密 → 迷雾秘境 → 冰封旧工坊 → 记忆迷宫 → 极光冰湖。点亮金色圆环找线索，完成推理、排序、密码或徽记谜题；选错会直接进入失败结局并退回本关起点。通关后回到主页面，解锁“抓圣诞老人”。</span></div>
+          <div><b>02</b><span><strong>圣诞寻踪</strong>七站追踪推理：雪道寻踪 → 林间搜证 → 暖屋解密 → 迷雾秘境（第 4 站揭穿幻影后直接开跑“抓圣诞老人”追捕，拦下后无缝续接第 5 站）→ 冰封旧工坊 → 记忆迷宫 → 极光冰湖 → 最终结局。点亮金色圆环找线索，完成推理、排序、密码或徽记谜题；选错会直接进入失败结局并退回本关起点。通关后回到主页面，解锁常驻的“抓圣诞老人”。</span></div>
           <div><b>03</b><span><strong>随时暂停 · 自动保存</strong>寻踪和跑酷都可以随时暂停；进度会自动保存，可以“保存并返回主页面”，下次进入自动续上。</span></div>
-          <div><b>04</b><span><strong>抓住圣诞老人</strong>三车道跑酷：左右滑动 / 方向键换道、上滑 / 空格跳跃、下滑翻滚，可跳上车顶收集礼物；跑满 3 分钟圣诞老人累倒，站到他身边就算抓到，随后解锁全部回忆内容。</span></div>
+          <div><b>04</b><span><strong>抓住圣诞老人</strong>三车道跑酷：左右滑动 / 方向键换道、上滑 / 空格跳跃、下滑翻滚，可跳上车顶收集礼物；跑满 3 分钟圣诞老人累倒，站到他身边就算抓到。第 4 站剧情里的追捕与主页面“抓圣诞老人”都是同一套玩法；只要抓住过一次，回忆 / 礼物 / 愿望 / 树上的礼物与图片就会解锁。</span></div>
           <div><b>05</b><span><strong>展开回忆</strong>解锁后轻触树身或“展开回忆”展开八张回忆卡片、礼物和雪花；拖动旋转，点卡片看原图与故事。</span></div>
           <div><b>06</b><span><strong>拆礼物 · 许个愿望</strong>点击“拆礼物”或树下的礼物盒拆开五份礼物并收下礼券；点击“许个愿望”写下信封愿望，收下祝福后烟花绽放。</span></div>
         </div>
@@ -767,7 +767,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script src="runner.js?v=sleuth-story-8" defer></script>
-  <script src="app.js?v=sleuth-story-8" defer></script>
+  <script src="runner.js?v=chase-story-9" defer></script>
+  <script src="app.js?v=chase-story-9" defer></script>
 </body>
 </html>
