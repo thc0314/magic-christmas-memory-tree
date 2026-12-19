@@ -353,7 +353,7 @@ try {
     s = await dbg("advance", .04);
     if (s.player.onRoof) { onRoof = true; roofY = s.player.y; break; }
   }
-  assert(onRoof && Math.abs(roofY - .57) < .03, "未能跳上列车车顶", { onRoof, roofY, player: s.player });
+  assert(onRoof && Math.abs(roofY - .92) < .03, "未能跳上列车车顶", { onRoof, roofY, player: s.player });
   s = await dbg("advance", .5);
   await screenshot("runner-05-on-roof");
   assert(s.gifts > 80, "车顶礼物未被收集", { gifts: s.gifts, player: s.player });

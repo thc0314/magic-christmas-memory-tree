@@ -103,8 +103,8 @@
     Z_FAR: 104,
     CAM: 5.6,
     CHAR_H: 1.08,
-    GRAVITY: 17,
-    JUMP_V: 5.4,
+    GRAVITY: 20,
+    JUMP_V: 7.35,
     SLIDE_TIME: .62,
     SLIDE_SCALE: .66,
     HIGH_CLEAR: .78,
@@ -118,13 +118,13 @@
   const HEIGHTS = { barrier: .36, cones: .30, crate: .34, giftpile: .34, snowman: .42 };
 
   const VEHICLES = {
-    bus: { length: 8.4, height: .58, speed: 3.2, color: "#f0b334" },
-    truck: { length: 6.8, height: .56, speed: 3.6, color: "#df7a3c" },
-    taxi: { length: 4.4, height: .47, speed: 5.0, color: "#ffd23f" },
-    van: { length: 5.2, height: .53, speed: 4.2, color: "#45a998" },
-    train: { length: 9.6, height: .57, speed: 2.8, color: "#c8323e" },
-    plow: { length: 6.4, height: .54, speed: 3.4, color: "#d9433f" },
-    sleigh: { length: 6.0, height: .52, speed: 4.4, color: "#2f9a6b" },
+    bus: { length: 8.4, height: .90, speed: 3.2, color: "#f0b334" },
+    truck: { length: 6.8, height: .88, speed: 3.6, color: "#df7a3c" },
+    taxi: { length: 4.4, height: .60, speed: 5.0, color: "#ffd23f" },
+    van: { length: 5.2, height: .76, speed: 4.2, color: "#45a998" },
+    train: { length: 9.6, height: .92, speed: 2.8, color: "#c8323e" },
+    plow: { length: 6.4, height: .82, speed: 3.4, color: "#d9433f" },
+    sleigh: { length: 6.0, height: .80, speed: 4.4, color: "#2f9a6b" },
   };
 
   // 追逐全程都是“夜晚 + 下雪”，与开场前奏的雪夜木屋、雪夜星空一脉相承；
@@ -297,10 +297,10 @@
       let fellBack = false;
       img.onload = () => { done(); };
       img.onerror = () => {
-        if (!fellBack) { fellBack = true; img.src = `assets/run/${name}.png?v=1`; }
+        if (!fellBack) { fellBack = true; img.src = `assets/run/${name}.png?v=2`; }
         else done();
       };
-      img.src = `assets/run/${name}.webp?v=1`;
+      img.src = `assets/run/${name}.webp?v=2`;
       return img;
     };
     const make = src => {
@@ -607,7 +607,7 @@
       startSlide();
     } else {
       player.slideQueued = true;
-      player.vy = Math.min(player.vy, -11.5);
+      player.vy = Math.min(player.vy, -13.5);
     }
   }
 
@@ -861,7 +861,7 @@
       },
       arc(lane, tc) {
         const offs = [-.26, -.13, 0, .13, .26];
-        const ys = [.72, .92, 1.0, .92, .72];
+        const ys = [.95, 1.26, 1.42, 1.26, .95];
         for (let i = 0; i < offs.length; i++) this.gift(lane, tc + offs[i], ys[i], i % 4);
       },
       slideGifts(lane, tc, n = 4) {
@@ -3313,13 +3313,15 @@
     g.restore();
   }
 
-  // —— 操控角色（原版开场贴纸 + 可动双腿） ——
-  function drawRigLeg(g, img, hx, hy, deg) {
+  // —— 操控角色（原版开场贴纸 + 可动双腿，脚尖完整长在腿上） ——
+  // deg：绕髋关节旋转角度（canvas 正角 = 顺时针，脚尖朝左）；lift：整条腿沿腿轴收进身体的高度（贴图像素），用来抬脚迈步
+  function drawRigLeg(g, img, hx, hy, deg, lift) {
     if (!img || !img.complete || !img.naturalWidth) return;
-    if (!deg) { g.drawImage(img, -240, -556); return; }
+    if (!deg && !lift) { g.drawImage(img, -240, -556); return; }
     g.save();
     g.translate(hx - 240, hy - 556);
     g.rotate(deg * DEG);
+    if (lift) g.translate(0, -lift);
     g.drawImage(img, -hx, -hy);
     g.restore();
   }
@@ -3346,38 +3348,51 @@
       g.translate(0, -cy);
     }
     if (pose.alpha != null) g.globalAlpha *= pose.alpha;
-    drawRigLeg(g, imgs.legL, 204, 486, pose.legL || 0);
-    drawRigLeg(g, imgs.legR, 283, 486, pose.legR || 0);
+    drawRigLeg(g, imgs.legL, 204, 486, pose.legL || 0, pose.liftL || 0);
+    drawRigLeg(g, imgs.legR, 283, 486, pose.legR || 0, pose.liftR || 0);
     g.drawImage(imgs.body, -240, -556);
     g.restore();
   }
 
+  // 左右腿交替迈步：哪条腿抬起，哪条腿就朝身体中间摆进来并整条腿收短（脚尖跟着抬起），另一条腿踩地略微外撇；
+  // 两腿不再像钟摆一样同时内收/外撇，脚尖（完整脚掌贴图）随腿一起抬起、前摆、落地。
+  function stepLegs(s, swing, outBias, stepLift) {
+    const cL = Math.max(0, s), cR = Math.max(0, -s);
+    return {
+      legL: -cL * swing + outBias * (1 - cL),
+      legR: cR * swing - outBias * (1 - cR),
+      liftL: cL * stepLift,
+      liftR: cR * stepLift,
+    };
+  }
+
   function runnerPose(now) {
     const p = player;
-    let legL = 0, legR = 0, tilt = 0, roll = 0, rollScale = 1, lift = 0, sx = 1, sy = 1, alpha = 1;
+    let legL = 0, legR = 0, liftL = 0, liftR = 0, tilt = 0, roll = 0, rollScale = 1, lift = 0, sx = 1, sy = 1, alpha = 1;
     const idle = run.mode === "ready" || run.mode === "countdown";
     if (idle) {
-      const b = Math.sin(p.phase);
-      legL = b * 7; legR = -b * 7;
-      tilt = Math.sin(p.phase * .5) * .025;
-      lift = Math.abs(Math.sin(p.phase)) * view.charH * .02;
+      const legs = stepLegs(Math.sin(p.phase), 9, 4, 9);
+      legL = legs.legL; legR = legs.legR; liftL = legs.liftL; liftR = legs.liftR;
+      tilt = Math.sin(p.phase * .5) * .022;
+      lift = Math.abs(Math.sin(p.phase)) * view.charH * .012;
     } else if (p.sliding > 0) {
       const prog = 1 - p.sliding / CFG.SLIDE_TIME;
       roll = prog * TAU;
       rollScale = CFG.SLIDE_SCALE;
-      legL = 18; legR = -18;
+      legL = -14; legR = 14; liftL = 12; liftR = 12;
     } else if (!p.grounded) {
       const t = p.jumpT;
-      legL = 32 + Math.sin(t * 18) * 6;
-      legR = -20;
+      legL = -24 - Math.sin(t * 18) * 5;
+      legR = 22 + Math.sin(t * 18) * 5;
+      liftL = 18; liftR = 16;
       tilt = (p.vy > 0 ? -.1 : .1) + Math.sin(t * 18) * .03;
-      sx = 1 + clamp(p.vy * .012, -.055, .07);
-      sy = 1 - clamp(p.vy * .012, -.055, .07);
+      sx = 1 + clamp(p.vy * .012, -.06, .075);
+      sy = 1 - clamp(p.vy * .012, -.06, .075);
     } else {
-      const s = Math.sin(p.phase);
-      legL = s * 30; legR = -s * 30;
-      lift = Math.abs(Math.cos(p.phase)) * view.charH * .032;
-      tilt = Math.sin(p.phase * 2) * .03;
+      const legs = stepLegs(Math.sin(p.phase), 32, 6, 26);
+      legL = legs.legL; legR = legs.legR; liftL = legs.liftL; liftR = legs.liftR;
+      lift = Math.abs(Math.sin(p.phase * 2)) * view.charH * .02;
+      tilt = Math.sin(p.phase * 2) * .028;
     }
     if (!idle) {
       const dx = p.targetX - p.x;
@@ -3392,12 +3407,15 @@
       const wob = Math.sin(q * Math.PI * 3.4) * (1 - q) * .34;
       tilt += wob;
       roll = wob * .55;
-      legL = Math.sin(q * 34) * 34; legR = -Math.sin(q * 34) * 34;
+      legL = -Math.abs(Math.sin(q * 30)) * 28;
+      legR = Math.abs(Math.cos(q * 30)) * 28;
+      liftL = Math.abs(Math.sin(q * 30)) * 16;
+      liftR = Math.abs(Math.cos(q * 30)) * 16;
     }
     if (p.invuln > 0 && p.crashT <= 0 && run.mode === "playing") {
       alpha = Math.floor(now * 14) % 2 === 0 ? .45 : 1;
     }
-    return { legL, legR, tilt, roll, rollScale, lift, sx, sy, alpha };
+    return { legL, legR, liftL, liftR, tilt, roll, rollScale, lift, sx, sy, alpha };
   }
 
   function drawPlayer(g, now, pal) {
@@ -4070,9 +4088,10 @@
       const p = (ct - start) / (stop - start);
       fxX = lerp(-L.sf * .6, L.xf, easeOutCubic(p));
       const ph = ct * 21;
+      const legs = stepLegs(Math.sin(ph), 32, 5, 24);
       pose = {
-        legL: Math.sin(ph) * 34, legR: -Math.sin(ph) * 34,
-        tilt: lerp(.2, .06, p), lift: Math.abs(Math.cos(ph)) * L.sf * .05, sx: 1, sy: 1,
+        legL: legs.legL, legR: legs.legR, liftL: legs.liftL, liftR: legs.liftR,
+        tilt: lerp(.2, .06, p), lift: Math.abs(Math.cos(ph)) * L.sf * .035, sx: 1, sy: 1,
       };
     } else {
       const t = ct - stop;
@@ -4408,8 +4427,8 @@
       if (e.type === "tall" && e.z > -.2 && e.z < spd * 1.25) {
         if (e.z < cur.hard) { cur.hard = e.z; cur.hardKind = "tall"; }
       }
-      if (e.type === "vehicle" && e.z + e.length > -.2) {
-        const eta = Math.max(0, e.z) / Math.max(4, spd - (e.speed || 0));
+      if (e.type === "vehicle" && e.z > .2) {
+        const eta = e.z / Math.max(4, spd - (e.speed || 0));
         if (eta < 1.25 && e.z < cur.hard) { cur.hard = e.z; cur.hardKind = "vehicle"; cur.vehicle = e; }
       }
     }
@@ -4447,7 +4466,7 @@
       if (cur.hardKind === "vehicle" && cur.vehicle && cur.hard < reach) {
         const v = cur.vehicle;
         const rel = Math.max(4, spd - (v.speed || 0));
-        if (v.z > rel * .14 && v.z < rel * .4) { tryJump(); return "jump-vehicle"; }
+        if (v.z > rel * .16 && v.z < rel * .36) { tryJump(); return "jump-vehicle"; }
       }
       // 跳过矮障碍
       if (cur.hardKind !== "vehicle" && cur.low < cur.hard + .01 && cur.low > .2 && cur.low < spd * .3) {
@@ -4542,6 +4561,7 @@
           return debugSnapshot();
         },
         freeze(value) { run.frozen = !!value; return debugSnapshot(); },
+        setPhase(v) { player.phase = Number(v) || 0; return debugSnapshot(); },
         setCatchT(t) {
           run.catchT = Math.max(0, Number(t) || 0);
           return debugSnapshot();
