@@ -289,17 +289,29 @@
   function loadImages() {
     if (imagesRequested) return;
     imagesRequested = true;
-    const make = (src, onDone) => {
+    const done = () => { refreshStartReady(); if (run.mode === "ready" && document.activeElement !== els.startBtn) els.startBtn.focus({ preventScroll: true }); };
+    // 角色贴纸优先用约 40KB 的 WebP（原 PNG 留作不支持 WebP 的浏览器自动回退）
+    const adaptive = (name) => {
       const img = new Image();
       img.decoding = "async";
-      if (onDone) { img.onload = onDone; img.onerror = onDone; }
+      let fellBack = false;
+      img.onload = () => { done(); };
+      img.onerror = () => {
+        if (!fellBack) { fellBack = true; img.src = `assets/run/${name}.png?v=1`; }
+        else done();
+      };
+      img.src = `assets/run/${name}.webp?v=1`;
+      return img;
+    };
+    const make = src => {
+      const img = new Image();
+      img.decoding = "async";
       img.src = src;
       return img;
     };
-    const done = () => { refreshStartReady(); if (run.mode === "ready" && document.activeElement !== els.startBtn) els.startBtn.focus({ preventScroll: true }); };
-    imgs.body = make("assets/run/friend-body.png?v=1", done);
-    imgs.legL = make("assets/run/friend-leg-l.png?v=1", done);
-    imgs.legR = make("assets/run/friend-leg-r.png?v=1", done);
+    imgs.body = adaptive("friend-body");
+    imgs.legL = adaptive("friend-leg-l");
+    imgs.legR = adaptive("friend-leg-r");
     for (let i = 0; i < 4; i++) imgs.gifts.push(make(`assets/run/gift-${i}.png?v=1`));
   }
 

@@ -137,7 +137,7 @@ try {
   await waitFor("document.readyState !== 'loading' && !!document.querySelector('#runnerBtn') && !!window.__catchSanta", 30000);
 
   // —— 等待强制开场前奏结束，再走完四封祝福进入圣诞树 ——
-  await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 20000);
+  await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 35000);
   await wait(900);
   for (let step = 0; step < 5; step++) {
     await evaluate("document.querySelector('#openBtn').click()");
