@@ -2515,3 +2515,28 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
 /* 未解锁时手势提示一并变淡，避免误导 */
 #app[data-locked="true"] .gesture-guide { opacity: .38; }
 #app[data-locked="true"] .mode-panel { opacity: .78; }
+
+/* —————— 玩法说明里的“重置进度” —————— */
+.sheet-reset-row { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.sheet-reset {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 190, 170, .45);
+  background: rgba(120, 40, 40, .28);
+  color: #ffd9cf;
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease, color .2s ease, transform .15s ease;
+  touch-action: manipulation;
+}
+.sheet-reset:hover { background: rgba(160, 50, 46, .4); border-color: rgba(255, 200, 180, .7); }
+.sheet-reset:active { transform: scale(.96); }
+.sheet-reset.is-armed {
+  background: linear-gradient(180deg, #ff9a8c, #d24a44);
+  border-color: #fff1ea;
+  color: #fff;
+  font-weight: 700;
+}
+.sheet-reset-note { color: rgba(207, 223, 243, .62); font-size: 9.5px; line-height: 1.5; text-align: center; }

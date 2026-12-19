@@ -263,8 +263,9 @@
   // ————— 进度存档（自动保存：寻踪进度、解锁状态、跑酷检查点） —————
   // 解锁链：通关「圣诞寻踪」→ 解锁「抓圣诞老人」；跑酷里抓到圣诞老人 → 解锁回忆 / 礼物 / 愿望 / 树上的礼物与图片。
   const SAVE_KEY = "magic-christmas-save-v1";
+  const SAVE_VERSION = 2;
   const emptyProgress = () => ({
-    v: 1,
+    v: SAVE_VERSION,
     sleuthDone: false,
     caughtSanta: false,
     sleuth: null,
@@ -277,14 +278,21 @@
       if (!raw) return emptyProgress();
       const data = JSON.parse(raw);
       if (!data || typeof data !== "object") return emptyProgress();
-      return {
-        v: 1,
+      const legacy = Number(data.v) !== SAVE_VERSION;
+      const out = {
+        v: SAVE_VERSION,
         sleuthDone: !!data.sleuthDone,
-        caughtSanta: !!(data.caughtSanta || data.sleuthDone),
+        // 旧版（v1）存档里的“已解锁回忆”来自上一版的旧流程 / 迁移，不再沿用：
+        // 回忆、礼物、愿望、树上的礼物与图片，一律要在新版里真正抓住过圣诞老人（第 4 站追捕或主页面跑酷）才解锁。
+        caughtSanta: legacy ? false : !!data.caughtSanta,
         sleuth: data.sleuth && typeof data.sleuth === "object" ? data.sleuth : null,
         runner: data.runner && typeof data.runner === "object" ? data.runner : null,
         savedAt: Number(data.savedAt) || 0
       };
+      if (legacy) {
+        try { window.localStorage.setItem(SAVE_KEY, JSON.stringify(out)); } catch { /* ignore */ }
+      }
+      return out;
     } catch {
       return emptyProgress();
     }
@@ -367,6 +375,22 @@
     writeProgress();
     applyProgressUi(false);
     if (state.phase === "magic") window.setTimeout(preloadMemories, 600);
+  }
+
+  // 清空全部进度，回到初始上锁状态（玩法说明里的重置按钮 / 网址加 ?reset=1 / 调试接口共用）
+  function resetAllProgress(announce = true) {
+    progress.v = SAVE_VERSION;
+    progress.sleuthDone = false;
+    progress.caughtSanta = false;
+    progress.sleuth = null;
+    progress.runner = null;
+    writeProgress();
+    applyProgressUi(false);
+    if (announce) {
+      showToast("进度已重置 · 圣诞老人又藏起来了，从「圣诞寻踪」重新开始吧", 3600);
+      tone(392, 0, .12, .026, "triangle");
+      tone(523.25, .1, .18, .026, "triangle");
+    }
   }
 
   const view = {
@@ -4660,6 +4684,34 @@
     introBack.addEventListener("click", previousIntroStep);
     if (skipIntroBtn) skipIntroBtn.addEventListener("click", skipOpening);
 
+    // 玩法说明里的“重置游戏进度”：点一下进入待确认，4 秒内再点一次才真正清空
+    const resetBtn = $("#resetProgressBtn");
+    const resetNote = $("#resetProgressNote");
+    let resetArmedUntil = 0;
+    let resetArmTimer = 0;
+    const disarmReset = () => {
+      resetArmedUntil = 0;
+      window.clearTimeout(resetArmTimer);
+      if (resetBtn) { resetBtn.classList.remove("is-armed"); resetBtn.textContent = "重置游戏进度 · 重新体验解锁流程"; }
+      if (resetNote) resetNote.textContent = "点一下后需再点一次确认；也可以在网址后加 ?reset=1 打开，自动清空进度";
+    };
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => {
+        const now = performance.now();
+        if (now < resetArmedUntil) {
+          disarmReset();
+          resetAllProgress(true);
+          return;
+        }
+        resetArmedUntil = now + 4000;
+        resetBtn.classList.add("is-armed");
+        resetBtn.textContent = "再点一次 · 确认清空全部进度";
+        if (resetNote) resetNote.textContent = "将清空：寻踪进度、剧情解锁、跑酷检查点（4 秒内有效）";
+        window.clearTimeout(resetArmTimer);
+        resetArmTimer = window.setTimeout(disarmReset, 4000);
+      });
+    }
+
     treeHit.addEventListener("click", () => {
       if (state.phase !== "magic") return;
       setExpansionTarget(state.target > .5 ? 0 : 1, { announce: true });
@@ -6955,6 +7007,16 @@
   }
 
   function init() {
+    // 网址带 ?reset=1：清空存档后再进入（清完把参数从地址栏去掉，避免刷新时反复重置）
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("reset")) {
+        resetAllProgress(false);
+        params.delete("reset");
+        const qs = params.toString();
+        window.history.replaceState(null, "", window.location.pathname + (qs ? "?" + qs : "") + window.location.hash);
+      }
+    } catch { /* 忽略不支持 URLSearchParams / replaceState 的环境 */ }
     fitCanvas(starCanvas, starCtx);
     fitCanvas(treeCanvas, treeCtx);
     fitFireworksCanvas();
@@ -7002,10 +7064,7 @@
         progress.sleuthDone = true; progress.caughtSanta = true; progress.sleuth = null; progress.runner = null;
         writeProgress(); applyProgressUi(false);
       },
-      resetProgress() {
-        progress.sleuthDone = false; progress.caughtSanta = false; progress.sleuth = null; progress.runner = null;
-        writeProgress(); applyProgressUi(false);
-      },
+      resetProgress() { resetAllProgress(false); },
       clearSleuthSave() { progress.sleuth = null; writeProgress(); },
       clearRunnerSave() { progress.runner = null; writeProgress(); },
     };

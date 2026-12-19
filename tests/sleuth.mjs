@@ -85,6 +85,8 @@ async function pressKey(key, code, vk) {
 }
 async function enterMainPage() {
   await waitFor("document.querySelector('#app').dataset.phase === 'magic'", 6000);
+  // 前奏层与跳过按钮淡出约 0.85s（visibility 在过渡结束后才切到 hidden），等它们真正隐藏再继续
+  await waitFor("getComputedStyle(document.querySelector('#prelude')).visibility === 'hidden' && getComputedStyle(document.querySelector('#skipIntroBtn')).visibility === 'hidden'", 4000);
   await wait(900);
 }
 
@@ -679,21 +681,69 @@ try {
   const finalState = await evaluate("({ locked: document.querySelector('#app').dataset.locked, runnerLocked: document.querySelector('#app').dataset.runnerLocked, progress: window.__magicChristmas.getProgress() })");
   assert(finalState.locked === "false" && finalState.runnerLocked === "false" && finalState.progress.caughtSanta === true, "刷新后解锁状态未保留", finalState);
 
-  // —— 8. 旧存档迁移：上一版里已通关剧情（sleuthDone=true, caughtSanta=false）的玩家，升级后回忆应自动解锁 ——
-  await evaluate(`localStorage.setItem("magic-christmas-save-v1", JSON.stringify({ v: 1, sleuthDone: true, caughtSanta: false, sleuth: null, runner: null, savedAt: Date.now() }))`);
-  await send("Page.navigate", { url: baseUrl + (baseUrl.includes("?") ? "&" : "?") + "migrate=" + Date.now() });
+  // —— 8. 旧版（v1）存档转换：旧版的“已解锁”不再沿用，回忆 / 礼物 / 愿望重新上锁，等真正抓住圣诞老人；寻踪通关进度保留 ——
+  await evaluate(`localStorage.setItem("magic-christmas-save-v1", JSON.stringify({ v: 1, sleuthDone: true, caughtSanta: true, sleuth: null, runner: null, savedAt: Date.now() }))`);
+  await send("Page.navigate", { url: baseUrl + (baseUrl.includes("?") ? "&" : "?") + "legacy=" + Date.now() });
   await waitFor("document.readyState !== 'loading' && !!window.__magicChristmas", 30000);
   await waitFor("document.querySelector('#app').dataset.prelude === 'playing'", 6000);
   await click("#skipIntroBtn");
   await enterMainPage();
-  const migrated = await evaluate("({ locked: document.querySelector('#app').dataset.locked, runnerLocked: document.querySelector('#app').dataset.runnerLocked, progress: window.__magicChristmas.getProgress() })");
-  assert(migrated.locked === "false" && migrated.runnerLocked === "false" && migrated.progress.caughtSanta === true, "旧存档通关后应自动解锁回忆 / 礼物 / 愿望", migrated);
-  await click("#giftBtn"); await wait(500);
-  assert(await evaluate("document.querySelector('#app').dataset.gifts === 'true'"), "旧存档迁移后拆礼物应可用");
-  await click("#exitGifts"); await wait(420);
-  await click("#wishBtn"); await wait(600);
-  assert(await evaluate("document.querySelector('#app').dataset.greeting === 'true'"), "旧存档迁移后许个愿望应可用");
-  await click("#exitGreeting"); await wait(400);
+  const legacy = await evaluate(`({
+    locked: document.querySelector('#app').dataset.locked,
+    runnerLocked: document.querySelector('#app').dataset.runnerLocked,
+    progress: window.__magicChristmas.getProgress(),
+    stored: JSON.parse(localStorage.getItem("magic-christmas-save-v1")),
+  })`);
+  assert(legacy.progress.v === 2 && legacy.progress.sleuthDone === true && legacy.progress.caughtSanta === false, "旧版存档应转换为 v2：保留剧情通关、回忆重新上锁", legacy.progress);
+  assert(legacy.locked === "true" && legacy.runnerLocked === "false", "旧版存档转换后应只保留「抓圣诞老人」解锁，回忆 / 礼物 / 愿望需重新抓住圣诞老人", legacy);
+  assert(legacy.stored.v === 2 && legacy.stored.caughtSanta === false, "转换后的 v2 存档应写回本地存储", legacy.stored);
+  await click("#giftBtn"); await wait(320);
+  assert(await evaluate("document.querySelector('#app').dataset.gifts !== 'true' && document.querySelector('#toast').textContent.includes('回忆还没解锁')"), "旧版存档转换后拆礼物应重新上锁并提示先抓圣诞老人");
+  await wait(760);
+  await click("#wishBtn"); await wait(320);
+  assert(await evaluate("document.querySelector('#app').dataset.greeting !== 'true' && document.querySelector('#toast').textContent.includes('回忆还没解锁')"), "旧版存档转换后许愿应重新上锁并提示先抓圣诞老人");
+  // 此时主页面「抓圣诞老人」可用：点进去能正常打开（抓到即可重新解锁回忆）
+  await wait(760);
+  await click("#runnerBtn"); await wait(900);
+  const legacyRunner = await rSnap();
+  assert(legacyRunner.mode === "ready" && legacyRunner.startVisible, "旧版存档转换后主页面「抓圣诞老人」应可直接进入", legacyRunner);
+  await click("#runExitBtn"); await wait(600);
+
+  // —— 9. 网址带 ?reset=1：清空全部进度回到初始上锁状态，并把 reset 参数从地址栏去掉 ——
+  await send("Page.navigate", { url: baseUrl + (baseUrl.includes("?") ? "&" : "?") + "reset=1" });
+  await waitFor("document.readyState !== 'loading' && !!window.__magicChristmas", 30000);
+  await waitFor("document.querySelector('#app').dataset.prelude === 'playing'", 6000);
+  await click("#skipIntroBtn");
+  await enterMainPage();
+  const afterReset = await evaluate(`({
+    search: location.search,
+    locked: document.querySelector('#app').dataset.locked,
+    runnerLocked: document.querySelector('#app').dataset.runnerLocked,
+    progress: window.__magicChristmas.getProgress(),
+  })`);
+  assert(!/[?&]reset=/.test(afterReset.search), "?reset=1 处理后应从地址栏去掉 reset 参数", afterReset.search);
+  assert(afterReset.progress.sleuthDone === false && afterReset.progress.caughtSanta === false && afterReset.locked === "true" && afterReset.runnerLocked === "true", "?reset=1 应清空全部进度并回到初始上锁状态", afterReset);
+  // 重置后普通刷新不会再次重置：先解锁再刷新，解锁状态应保留
+  await evaluate("window.__magicChristmas.unlockRunner()"); await wait(200);
+  await send("Page.navigate", { url: baseUrl + (baseUrl.includes("?") ? "&" : "?") + "plain=" + Date.now() });
+  await waitFor("document.readyState !== 'loading' && !!window.__magicChristmas", 30000);
+  await waitFor("document.querySelector('#app').dataset.prelude === 'playing'", 6000);
+  await click("#skipIntroBtn");
+  await enterMainPage();
+  const plainReload = await evaluate("({ runnerLocked: document.querySelector('#app').dataset.runnerLocked, locked: document.querySelector('#app').dataset.locked, p: window.__magicChristmas.getProgress() })");
+  assert(plainReload.runnerLocked === "false" && plainReload.locked === "true" && plainReload.p.sleuthDone === true, "reset 参数去掉后普通刷新不应再次清空进度", plainReload);
+
+  // —— 10. 玩法说明里的「重置游戏进度」按钮：需点两次确认，清空后回到初始上锁状态 ——
+  await click("#aboutBtn"); await wait(450);
+  await click("#resetProgressBtn"); await wait(260);
+  const armed = await evaluate(`({ text: document.querySelector('#resetProgressBtn').textContent, armed: document.querySelector('#resetProgressBtn').classList.contains('is-armed'), p: window.__magicChristmas.getProgress() })`);
+  assert(armed.armed && armed.text.includes("再点一次") && armed.p.sleuthDone === true, "重置按钮第一次点击应进入待确认状态而不是立刻清空", armed);
+  await click("#resetProgressBtn"); await wait(320);
+  const resetBtnState = await evaluate(`({ text: document.querySelector('#resetProgressBtn').textContent, armed: document.querySelector('#resetProgressBtn').classList.contains('is-armed'), locked: document.querySelector('#app').dataset.locked, runnerLocked: document.querySelector('#app').dataset.runnerLocked, toast: document.querySelector('#toast').textContent, p: window.__magicChristmas.getProgress() })`);
+  assert(!resetBtnState.armed && resetBtnState.p.sleuthDone === false && resetBtnState.p.caughtSanta === false && resetBtnState.locked === "true" && resetBtnState.runnerLocked === "true", "重置按钮第二次点击应清空全部进度", resetBtnState);
+  assert(resetBtnState.toast.includes("进度已重置"), "重置后应有提示", resetBtnState.toast);
+  await screenshot("sleuth-95-reset-sheet");
+  await click("#sheetClose"); await wait(350);
 
   if (exceptions.length) throw new Error(`Page exceptions: ${exceptions.join("; ")}`);
   console.log("SLEUTH_TEST_OK", JSON.stringify({ viewport: [testWidth, testHeight] }));
