@@ -538,6 +538,7 @@
 }
 .run-primary:hover { filter: brightness(1.05); }
 .run-primary:active { transform: translateY(1px) scale(.985); }
+.run-primary.is-loading { filter: saturate(.5) brightness(.86); cursor: progress; animation: none !important; }
 #runStartBtn { animation: runBtnGlow 2.4s ease-in-out infinite; }
 .run-ghost {
   height: 38px;

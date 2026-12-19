@@ -271,20 +271,35 @@
   let sceneryPhaseCache = 0;
 
   // ———————————————————————— 角色贴纸 ————————————————————————
-  // 跑酷素材等到第一次打开游戏时再加载，避免和开场前奏的小家伙贴纸抢带宽。
+  // 跑酷素材等到开场前奏结束后再在后台预载（不和前奏的小家伙贴纸抢带宽），
+  // 第一次打开游戏时若还没下完，则等角色和双腿贴纸就绪后再允许开始。
   let imagesRequested = false;
+  let startArmed = false;
+  function rigReady() {
+    if (!imagesRequested) return true;
+    return !!(imgs.body && imgs.legL && imgs.legR && imgs.body.complete && imgs.legL.complete && imgs.legR.complete);
+  }
+  function refreshStartReady() {
+    if (!els.startBtn) return;
+    const ok = rigReady();
+    startArmed = ok;
+    els.startBtn.classList.toggle("is-loading", !ok);
+    els.startBtn.textContent = ok ? "开始追赶" : "角色准备中…";
+  }
   function loadImages() {
     if (imagesRequested) return;
     imagesRequested = true;
-    const make = src => {
+    const make = (src, onDone) => {
       const img = new Image();
       img.decoding = "async";
+      if (onDone) { img.onload = onDone; img.onerror = onDone; }
       img.src = src;
       return img;
     };
-    imgs.body = make("assets/run/friend-body.png?v=1");
-    imgs.legL = make("assets/run/friend-leg-l.png?v=1");
-    imgs.legR = make("assets/run/friend-leg-r.png?v=1");
+    const done = () => { refreshStartReady(); if (run.mode === "ready" && document.activeElement !== els.startBtn) els.startBtn.focus({ preventScroll: true }); };
+    imgs.body = make("assets/run/friend-body.png?v=1", done);
+    imgs.legL = make("assets/run/friend-leg-l.png?v=1", done);
+    imgs.legR = make("assets/run/friend-leg-r.png?v=1", done);
     for (let i = 0; i < 4; i++) imgs.gifts.push(make(`assets/run/gift-${i}.png?v=1`));
   }
 
@@ -378,6 +393,7 @@
     loadImages();
     resize();
     resetToReady();
+    refreshStartReady();
     els.canvas.style.display = "block";
     running = true;
     lastNow = performance.now();
@@ -654,7 +670,7 @@
     els.root.addEventListener("contextmenu", e => e.preventDefault());
 
     els.startBtn.addEventListener("click", () => {
-      if (run.mode === "ready") startCountdown();
+      if (run.mode === "ready" && startArmed) startCountdown();
     });
     els.exitBtn.addEventListener("click", () => requestClose("quit"));
     els.pauseBtn.addEventListener("click", () => pause());
@@ -1443,8 +1459,7 @@
     player.phase += dt * 4.5;
     if (run.countdown >= 1.86) {
       // 角色贴纸若还在加载，就在“GO!”处稍等片刻，避免开局看不到主角（最多多等 3 秒）
-      const bodyReady = !imgs.body || (imgs.body.complete && imgs.body.naturalWidth > 0);
-      if (bodyReady || run.countdown > 4.9) beginPlaying();
+      if (rigReady() || run.countdown > 4.9) beginPlaying();
     }
   }
 

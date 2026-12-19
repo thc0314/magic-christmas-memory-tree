@@ -189,6 +189,7 @@ try {
   assert(startLayout.cardIn && startLayout.btnIn && startLayout.exitIn, "开始面板超出视口", startLayout);
   assert(startLayout.toastHidden, "页面旧提示条穿透到游戏层", startLayout);
   assert(startLayout.title === "抓住圣诞老人", "开始面板标题不符", startLayout);
+  await waitFor("!document.querySelector('#runStartBtn').classList.contains('is-loading')", 12000);
   await screenshot("runner-02-start");
 
   // —— 开始追赶 → 倒计时 → 进入跑酷 ——
