@@ -29,10 +29,14 @@
   const treeCanvas = $("#treeCanvas");
   const fireworksCanvas = $("#fireworksCanvas");
   const nightSkyCanvas = $("#nightSkyCanvas");
+  const confettiCanvas = $("#confettiCanvas");
+  const santaHit = $("#santaHit");
+  const santaEgg = $("#santaEgg");
   const starCtx = starCanvas.getContext("2d");
   const treeCtx = treeCanvas.getContext("2d");
   const fireworksCtx = fireworksCanvas.getContext("2d");
   const nightSkyCtx = nightSkyCanvas.getContext("2d");
+  const confettiCtx = confettiCanvas.getContext("2d");
   const objectsLayer = $("#objectsLayer");
   const giftBtn = $("#giftBtn");
   const giftBadge = $("#giftBadge");
@@ -2896,6 +2900,7 @@
     if (reducedMotion) {
       app.dataset.prelude = "done";
       resumeSceneLoop();
+      beginCoverShow();
       return;
     }
     app.dataset.prelude = "playing";
@@ -2956,6 +2961,7 @@
     preludeState.frameId = 0;
     app.dataset.prelude = "done";
     resumeSceneLoop();
+    beginCoverShow();
   }
 
   // ————— 开场到圣诞树 ——————
@@ -2964,6 +2970,9 @@
     if (nextStep === state.introStep && !introBack.classList.contains("is-hidden")) return;
     const goingBack = nextStep < state.introStep;
     state.introStep = nextStep;
+    intro.dataset.step = String(nextStep);
+    if (nextStep === 0) resumeCoverConfetti();
+    else pauseCoverConfetti();
 
     for (const page of introPageElements) {
       const pageStep = Number(page.dataset.introStep);
@@ -3018,6 +3027,7 @@
     state.reveal = 0;
     state.progress = 0;
     state.target = 0;
+    stopCoverShow();
     app.dataset.phase = "magic";
     magicStage.setAttribute("aria-hidden", "false");
     intro.setAttribute("aria-hidden", "true");
@@ -3889,6 +3899,7 @@
       fitCanvas(preludeCanvas, preludeCtx);
       fitFireworksCanvas();
       fitNightSkyCanvas();
+      fitConfettiCanvas();
       syncComposerViewport();
     });
     if (window.visualViewport) {
@@ -3945,6 +3956,369 @@
     $("#introDedication").addEventListener("click", () => {
       showToast("这是一棵为你亮起的圣诞树");
     });
+    santaHit.addEventListener("click", onSantaHit);
+  }
+
+  // ————— 开场页 · 左右礼花筒撒花 & 山后的圣诞老人彩蛋 —————
+  const CONFETTI_COLORS = [
+    [255, 43, 214], [255, 79, 163], [255, 92, 225],
+    [34, 230, 255], [43, 200, 255],
+    [77, 255, 58], [182, 255, 46], [46, 230, 107],
+    [58, 107, 255], [90, 92, 255],
+    [255, 138, 30], [255, 177, 46], [255, 213, 46],
+    [255, 59, 59], [255, 77, 77],
+    [155, 77, 255], [192, 77, 255],
+    [255, 215, 106], [255, 241, 194], [255, 200, 84]
+  ];
+  // 背景山脉上沿（与 index.html 中 .mountains 的两条山脊路径一致，viewBox 0 0 1440 360）
+  const MOUNTAIN_BACK_RIDGE = [
+    [0, 222], [94, 164], [154, 199], [212, 123], [287, 171], [353, 235], [425, 200], [487, 227],
+    [560, 149], [630, 232], [704, 183], [761, 225], [825, 204], [910, 137], [985, 189], [1043, 156],
+    [1124, 196], [1187, 126], [1265, 203], [1335, 181], [1411, 193], [1503, 132], [1615, 221]
+  ];
+  const MOUNTAIN_MID_RIDGE = [
+    [0, 235], [130, 173], [218, 263], [297, 234], [371, 281], [430, 216], [521, 301], [601, 247],
+    [689, 300], [781, 206], [872, 282], [949, 239], [1020, 309], [1095, 270], [1175, 335], [1258, 259],
+    [1353, 329], [1420, 308], [1513, 256], [1609, 328]
+  ];
+
+  function sampleRidge(points, x) {
+    if (x <= points[0][0]) return points[0][1];
+    for (let i = 1; i < points.length; i += 1) {
+      if (x <= points[i][0]) {
+        const [x0, y0] = points[i - 1];
+        const [x1, y1] = points[i];
+        return y0 + (y1 - y0) * ((x - x0) / (x1 - x0));
+      }
+    }
+    return points[points.length - 1][1];
+  }
+
+  function mountainRidgeY(x) {
+    return Math.min(sampleRidge(MOUNTAIN_BACK_RIDGE, x), sampleRidge(MOUNTAIN_MID_RIDGE, x));
+  }
+
+  const coverShowState = {
+    stage: "idle",      // idle → confetti → peeking → emerging → leaving → gone
+    running: false,
+    frameId: 0,
+    lastTime: 0,
+    time: 0,
+    width: 0,
+    height: 0,
+    pieceScale: 1,
+    pieces: [],
+    volleys: [],
+    volleyIndex: 0,
+    timers: new Set(),
+    sneakFrameId: 0
+  };
+
+  function fitConfettiCanvas() {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    coverShowState.width = width;
+    coverShowState.height = height;
+    confettiCanvas.width = Math.round(width * dpr);
+    confettiCanvas.height = Math.round(height * dpr);
+    confettiCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function buildConfettiVolleys(width) {
+    const base = width < 700 ? 64 : 96;
+    const list = [];
+    const add = (at, side, count, power, fanShift) => list.push({ at, side, count: Math.round(count), power, fanShift });
+    // side = -1：左侧礼花筒，向右上方喷射；side = 1：右侧，向左上方喷射
+    add(0.02, -1, base, 1, 0);
+    add(0.02, 1, base, 1, 0);
+    add(0.26, -1, base * .58, 1.05, .14);
+    add(0.26, 1, base * .58, 1.05, .14);
+    add(0.52, -1, base * .44, .85, .26);
+    add(0.52, 1, base * .44, .85, .26);
+    add(0.80, -1, base * .3, 1.15, .02);
+    add(0.80, 1, base * .3, 1.15, .02);
+    return list.sort((a, b) => a.at - b.at);
+  }
+
+  function fireConfettiVolley(volley) {
+    const rnd = random;
+    const width = coverShowState.width;
+    const height = coverShowState.height;
+    const scale = coverShowState.pieceScale;
+    const fromLeft = volley.side < 0;
+    const originX = fromLeft ? -width * .015 : width * 1.015;
+    const originY = height * .985;
+    const launch = Math.max(width * .98, height * 1.5) * volley.power;
+    for (let i = 0; i < volley.count; i += 1) {
+      // 与竖直方向的夹角：从两侧斜向上喷向内上方
+      const fan = -0.12 + Math.pow(rnd(), .85) * 1.05 + volley.fanShift * (rnd() - .5) * 2;
+      const angle = -Math.PI / 2 + (fromLeft ? fan : -fan);
+      const speed = launch * (.7 + rnd() * .46);
+      const color = CONFETTI_COLORS[Math.floor(Math.pow(rnd(), 1.12) * CONFETTI_COLORS.length)];
+      const roll = rnd();
+      let shape = "rect";
+      let w;
+      let h;
+      if (roll < .22) {
+        shape = "strip";
+        w = (3.6 + rnd() * 2.4) * scale;
+        h = (13 + rnd() * 9) * scale;
+      } else if (roll < .64) {
+        w = (8.5 + rnd() * 6.5) * scale;
+        h = (6 + rnd() * 4.5) * scale;
+      } else if (roll < .84) {
+        shape = "curl";
+        w = (8 + rnd() * 5) * scale;
+        h = (6 + rnd() * 4) * scale;
+      } else {
+        w = (6.5 + rnd() * 4.5) * scale;
+        h = (6.5 + rnd() * 4.5) * scale;
+      }
+      coverShowState.pieces.push({
+        x: originX + (rnd() - .5) * 8,
+        y: originY + (rnd() - .5) * 6,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        w,
+        h,
+        shape,
+        curve: rnd() < .5 ? 1 : -1,
+        rgb: color,
+        rot: rnd() * TAU,
+        rotSpeed: (rnd() - .5) * 9,
+        flip: rnd() * TAU,
+        flipSpeed: 5 + rnd() * 11,
+        drag: 1.1 + rnd() * .65,
+        gravity: 380 + rnd() * 180,
+        maxFall: 185 + rnd() * 115,
+        swayPhase: rnd() * TAU,
+        swaySpeed: 2.2 + rnd() * 2.6,
+        swayAmp: 30 + rnd() * 65,
+        age: 0
+      });
+    }
+  }
+
+  function drawConfettiPiece(piece) {
+    const context = confettiCtx;
+    const flip = Math.cos(piece.flip);
+    const squeeze = Math.max(.14, Math.abs(flip));
+    const [r, g, b] = piece.rgb;
+    // 纸片翻面时明暗变化，像金属箔一样闪闪发亮
+    const shade = flip < 0 ? .62 : .9 + .16 * squeeze;
+    context.save();
+    context.globalAlpha = clamp((4.05 - piece.age) / .55, 0, 1);
+    context.translate(piece.x, piece.y);
+    context.rotate(piece.rot);
+    context.scale(1, squeeze);
+    context.fillStyle = `rgb(${Math.min(255, Math.round(r * shade))},${Math.min(255, Math.round(g * shade))},${Math.min(255, Math.round(b * shade))})`;
+    if (piece.shape === "curl") {
+      const w = piece.w;
+      const h = piece.h;
+      const bend = h * .45 * piece.curve;
+      context.beginPath();
+      context.moveTo(-w / 2, -h / 2);
+      context.quadraticCurveTo(0, -h / 2 + bend, w / 2, -h / 2);
+      context.lineTo(w / 2, h / 2);
+      context.quadraticCurveTo(0, h / 2 + bend, -w / 2, h / 2);
+      context.closePath();
+      context.fill();
+    } else {
+      context.fillRect(-piece.w / 2, -piece.h / 2, piece.w, piece.h);
+    }
+    context.restore();
+  }
+
+  function drawConfettiFrame(now) {
+    if (!coverShowState.running) return;
+    if (state.phase !== "intro" || state.introStep !== 0 || state.preludeActive) {
+      coverShowState.running = false;
+      coverShowState.frameId = 0;
+      return;
+    }
+    const dt = Math.min(.05, Math.max(.001, (now - coverShowState.lastTime) / 1000));
+    coverShowState.lastTime = now;
+    coverShowState.time += dt;
+    while (coverShowState.volleyIndex < coverShowState.volleys.length
+      && coverShowState.time >= coverShowState.volleys[coverShowState.volleyIndex].at) {
+      fireConfettiVolley(coverShowState.volleys[coverShowState.volleyIndex]);
+      coverShowState.volleyIndex += 1;
+    }
+    const width = coverShowState.width;
+    const height = coverShowState.height;
+    const context = confettiCtx;
+    context.clearRect(0, 0, width, height);
+    const pieces = coverShowState.pieces;
+    let writeIndex = 0;
+    for (let i = 0; i < pieces.length; i += 1) {
+      const piece = pieces[i];
+      piece.age += dt;
+      if (piece.age < 1.05) {
+        // 喷射阶段：空气阻力 + 重力
+        const damp = Math.exp(-piece.drag * dt);
+        piece.vx *= damp;
+        piece.vy *= damp;
+        piece.vy += piece.gravity * dt;
+      } else {
+        // 飘落阶段：收束到终端速度，左右摆荡着飘下
+        piece.vy += (piece.maxFall - piece.vy) * Math.min(1, dt * 3.2);
+        piece.vx *= Math.exp(-piece.drag * .75 * dt);
+      }
+      const sway = Math.sin(piece.age * piece.swaySpeed + piece.swayPhase)
+        * piece.swayAmp * Math.min(1, piece.age / .4);
+      piece.x += (piece.vx + sway) * dt;
+      piece.y += piece.vy * dt;
+      piece.rot += piece.rotSpeed * dt;
+      piece.flip += piece.flipSpeed * dt;
+      if (piece.age >= 4.05 || piece.y > height + 44 || piece.x < -140 || piece.x > width + 140) continue;
+      pieces[writeIndex++] = piece;
+      drawConfettiPiece(piece);
+    }
+    pieces.length = writeIndex;
+    if (coverShowState.volleyIndex >= coverShowState.volleys.length && pieces.length === 0) {
+      finishCoverConfetti();
+      return;
+    }
+    coverShowState.frameId = requestAnimationFrame(drawConfettiFrame);
+  }
+
+  function clearCoverTimers() {
+    coverShowState.timers.forEach(timer => window.clearTimeout(timer));
+    coverShowState.timers.clear();
+  }
+
+  function scheduleCoverTask(callback, delay) {
+    const timer = window.setTimeout(() => {
+      coverShowState.timers.delete(timer);
+      callback();
+    }, delay);
+    coverShowState.timers.add(timer);
+  }
+
+  function setCoverStage(stage) {
+    coverShowState.stage = stage;
+    intro.dataset.santa = stage;
+    santaHit.disabled = stage !== "peeking";
+  }
+
+  function stopSantaSneak() {
+    cancelAnimationFrame(coverShowState.sneakFrameId);
+    coverShowState.sneakFrameId = 0;
+  }
+
+  function finishCoverConfetti() {
+    cancelAnimationFrame(coverShowState.frameId);
+    coverShowState.frameId = 0;
+    coverShowState.running = false;
+    coverShowState.pieces.length = 0;
+    confettiCtx.clearRect(0, 0, coverShowState.width, coverShowState.height);
+    if (state.phase !== "intro") return;
+    if (coverShowState.stage === "confetti") setCoverStage("peeking");
+  }
+
+  function resumeCoverConfetti() {
+    if (coverShowState.stage !== "confetti" || coverShowState.running) return;
+    if (state.phase !== "intro" || state.introStep !== 0 || state.preludeActive) return;
+    coverShowState.running = true;
+    coverShowState.lastTime = performance.now();
+    cancelAnimationFrame(coverShowState.frameId);
+    coverShowState.frameId = requestAnimationFrame(drawConfettiFrame);
+  }
+
+  function pauseCoverConfetti() {
+    if (!coverShowState.running) return;
+    coverShowState.running = false;
+    cancelAnimationFrame(coverShowState.frameId);
+    coverShowState.frameId = 0;
+  }
+
+  function beginCoverShow() {
+    if (coverShowState.stage !== "idle") return;
+    intro.dataset.step = "0";
+    if (reducedMotion) {
+      setCoverStage("peeking");
+      return;
+    }
+    fitConfettiCanvas();
+    coverShowState.pieceScale = clamp(coverShowState.width / 760, .8, 1.12);
+    coverShowState.volleys = buildConfettiVolleys(coverShowState.width);
+    coverShowState.volleyIndex = 0;
+    coverShowState.time = 0;
+    coverShowState.pieces.length = 0;
+    coverShowState.stage = "confetti";
+    setCoverStage("confetti");
+    resumeCoverConfetti();
+  }
+
+  function stopCoverShow() {
+    pauseCoverConfetti();
+    clearCoverTimers();
+    stopSantaSneak();
+    coverShowState.pieces.length = 0;
+    if (coverShowState.width) confettiCtx.clearRect(0, 0, coverShowState.width, coverShowState.height);
+    if (santaEgg) santaEgg.style.transform = "";
+  }
+
+  // 圣诞老人蹑手蹑脚溜走：水平位移由脚本驱动，并逐帧贴合山脊线，在峰谷之间一沉一浮地溜向左下角。
+  function startSantaSneak() {
+    stopSantaSneak();
+    const egg = santaEgg;
+    const figure = egg.querySelector(".santa-figure");
+    if (figure) figure.style.transition = "none";
+    const eggRect = egg.getBoundingClientRect();
+    const mountains = intro.querySelector(".mountains");
+    const stageRect = mountains.getBoundingClientRect();
+    const startCenterX = eggRect.left + eggRect.width / 2;
+    const baseFeetY = eggRect.top + eggRect.height * (217 / 220);
+    const travel = startCenterX + eggRect.width * .75;
+    const duration = reducedMotion ? 1.2 : 2.9;
+    const startedAt = performance.now();
+    const step = now => {
+      if (coverShowState.stage !== "leaving") return;
+      const progress = clamp((now - startedAt) / (duration * 1000), 0, 1);
+      let fraction;
+      if (progress < .14) {
+        // 先悄悄迈出一小步
+        fraction = .05 * (1 - Math.pow(1 - progress / .14, 2));
+      } else if (progress < .26) {
+        // 停一下，左右张望
+        fraction = .05;
+      } else {
+        // 被发现了似的越溜越快
+        const run = clamp((progress - .26) / .74, 0, 1);
+        fraction = .05 + .95 * Math.pow(run, 2.05);
+      }
+      const offsetX = -travel * fraction;
+      const centerX = startCenterX + offsetX;
+      const ridgeY = mountainRidgeY(centerX / stageRect.width * 1440) / 360 * stageRect.height + stageRect.top;
+      const targetFeetY = ridgeY + 12;
+      const offsetY = clamp(targetFeetY - baseFeetY, -stageRect.height * .5, stageRect.height * .5);
+      egg.style.transform = `translate3d(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0)`;
+      if (progress >= 1) {
+        coverShowState.sneakFrameId = 0;
+        setCoverStage("gone");
+        return;
+      }
+      coverShowState.sneakFrameId = requestAnimationFrame(step);
+    };
+    coverShowState.sneakFrameId = requestAnimationFrame(step);
+  }
+
+  function onSantaHit() {
+    if (coverShowState.stage !== "peeking") return;
+    if (state.phase !== "intro" || state.introStep !== 0) return;
+    clearCoverTimers();
+    if (reducedMotion) {
+      setCoverStage("gone");
+      return;
+    }
+    playChime("open");
+    setCoverStage("emerging");
+    scheduleCoverTask(() => {
+      setCoverStage("leaving");
+      startSantaSneak();
+    }, 760);
   }
 
   // ————— 主循环 · 星空夜景与写实烟花 —————
