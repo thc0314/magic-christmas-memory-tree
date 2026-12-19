@@ -28,9 +28,11 @@
   const starCanvas = $("#starCanvas");
   const treeCanvas = $("#treeCanvas");
   const fireworksCanvas = $("#fireworksCanvas");
+  const nightSkyCanvas = $("#nightSkyCanvas");
   const starCtx = starCanvas.getContext("2d");
   const treeCtx = treeCanvas.getContext("2d");
   const fireworksCtx = fireworksCanvas.getContext("2d");
+  const nightSkyCtx = nightSkyCanvas.getContext("2d");
   const objectsLayer = $("#objectsLayer");
   const giftBtn = $("#giftBtn");
   const giftBadge = $("#giftBadge");
@@ -3886,6 +3888,7 @@
       fitCanvas(treeCanvas, treeCtx);
       fitCanvas(preludeCanvas, preludeCtx);
       fitFireworksCanvas();
+      fitNightSkyCanvas();
       syncComposerViewport();
     });
     if (window.visualViewport) {
@@ -3944,72 +3947,359 @@
     });
   }
 
-  // ————— 主循环 —————
-  const fireworkSpriteCache = [];
-  const fireworkSpritePalettes = [
-    ["255,229,157", "255,190,86", "255,248,222"],
-    ["126,244,191", "73,205,153", "224,255,238"],
-    ["255,150,132", "255,210,142", "255,247,224"]
-  ];
-
-  function getFireworkSprite(paletteIndex) {
-    if (fireworkSpriteCache[paletteIndex]) return fireworkSpriteCache[paletteIndex];
-    const sprite = document.createElement("canvas");
-    sprite.width = sprite.height = 512;
-    const context = sprite.getContext("2d");
-    const palette = fireworkSpritePalettes[paletteIndex];
-    context.translate(256, 256);
-    context.globalCompositeOperation = "lighter";
-    const core = context.createRadialGradient(0, 0, 0, 0, 0, 84);
-    core.addColorStop(0, "rgba(255,252,235,.92)");
-    core.addColorStop(.24, `rgba(${palette[0]},.46)`);
-    core.addColorStop(1, `rgba(${palette[0]},0)`);
-    context.fillStyle = core;
-    context.beginPath();
-    context.arc(0, 0, 84, 0, TAU);
-    context.fill();
-    const rings = [
-      { count: 28, radius: 211, length: 42, width: 2.4, offset: .1 },
-      { count: 20, radius: 154, length: 35, width: 1.9, offset: -.17 },
-      { count: 14, radius: 96, length: 27, width: 1.5, offset: .21 }
-    ];
-    rings.forEach((ring, ringIndex) => {
-      for (let i = 0; i < ring.count; i += 1) {
-        const angle = i / ring.count * TAU + ring.offset;
-        const color = palette[(i + ringIndex) % palette.length];
-        const outer = ring.radius + Math.sin(i * 2.4) * 9;
-        const inner = outer - ring.length;
-        context.strokeStyle = `rgba(${color},${.62 - ringIndex * .09})`;
-        context.lineWidth = ring.width;
-        context.beginPath();
-        context.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
-        context.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
-        context.stroke();
-        context.fillStyle = `rgba(${palette[i % palette.length]},.96)`;
-        context.beginPath();
-        context.arc(
-          Math.cos(angle) * outer,
-          Math.sin(angle) * outer,
-          1.6 + (i % 3) * .7,
-          0,
-          TAU
-        );
-        context.fill();
-      }
-    });
-    for (let i = 0; i < 54; i += 1) {
-      const angle = random() * TAU;
-      const radius = 35 + Math.sqrt(random()) * 190;
-      const size = .7 + random() * 2;
-      context.fillStyle = `rgba(${palette[i % palette.length]},${.42 + random() * .5})`;
-      context.beginPath();
-      context.arc(Math.cos(angle) * radius, Math.sin(angle) * radius, size, 0, TAU);
-      context.fill();
-    }
-    fireworkSpriteCache[paletteIndex] = sprite;
-    return fireworkSpriteCache[paletteIndex];
+  // ————— 主循环 · 星空夜景与写实烟花 —————
+  function nightSkyDpr() {
+    return Math.min(window.devicePixelRatio || 1, 1.5);
   }
 
+  const nightSkyState = {
+    frameId: 0,
+    running: false,
+    lastTime: 0,
+    elapsed: 0,
+    width: 0,
+    height: 0,
+    stars: [],
+    shooting: [],
+    nextShootingAt: 2,
+    backdrop: null
+  };
+
+  const starGlowSprite = (() => {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 48;
+    const context = sprite.getContext("2d");
+    const glow = context.createRadialGradient(24, 24, 0, 24, 24, 24);
+    glow.addColorStop(0, "rgba(255,255,255,.95)");
+    glow.addColorStop(.25, "rgba(210,228,255,.5)");
+    glow.addColorStop(1, "rgba(160,190,255,0)");
+    context.fillStyle = glow;
+    context.fillRect(0, 0, 48, 48);
+    return sprite;
+  })();
+
+  const fwFlashSprite = (() => {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 192;
+    const context = sprite.getContext("2d");
+    const glow = context.createRadialGradient(96, 96, 0, 96, 96, 96);
+    glow.addColorStop(0, "rgba(255,252,240,.92)");
+    glow.addColorStop(.08, "rgba(255,238,200,.7)");
+    glow.addColorStop(.22, "rgba(255,206,140,.26)");
+    glow.addColorStop(.5, "rgba(255,172,92,.06)");
+    glow.addColorStop(1, "rgba(255,160,80,0)");
+    context.fillStyle = glow;
+    context.fillRect(0, 0, 192, 192);
+    return sprite;
+  })();
+
+  const glowSpriteCache = new Map();
+  function getGlowSprite(r, g, b) {
+    const key = `${r},${g},${b}`;
+    let sprite = glowSpriteCache.get(key);
+    if (sprite) return sprite;
+    sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 64;
+    const context = sprite.getContext("2d");
+    const glow = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, "rgba(255,255,255,1)");
+    glow.addColorStop(.1, `rgba(${Math.min(255, r + 40)},${Math.min(255, g + 40)},${Math.min(255, b + 40)},.85)`);
+    glow.addColorStop(.34, `rgba(${r},${g},${b},.3)`);
+    glow.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    context.fillStyle = glow;
+    context.fillRect(0, 0, 64, 64);
+    glowSpriteCache.set(key, sprite);
+    return sprite;
+  }
+
+  const fwShadeCache = new Map();
+  function getLineShade(r, g, b, alpha) {
+    const bucket = Math.max(1, Math.min(12, Math.round(alpha * 12)));
+    const key = `${r},${g},${b},${bucket}`;
+    let shade = fwShadeCache.get(key);
+    if (!shade) {
+      shade = `rgba(${r},${g},${b},${(bucket / 12).toFixed(3)})`;
+      fwShadeCache.set(key, shade);
+    }
+    return shade;
+  }
+
+  function paintSkyline(context, width, height, rnd, options) {
+    const { color, minH, maxH, minW, maxW, windowChance, windowAlpha } = options;
+    let x = -rnd() * maxW;
+    while (x < width) {
+      const bw = minW + rnd() * (maxW - minW);
+      const bh = minH + Math.pow(rnd(), 1.5) * (maxH - minH);
+      const top = height - bh;
+      context.fillStyle = color;
+      context.fillRect(x, top, bw + 1, bh + 2);
+      const roof = rnd();
+      if (roof < .28) {
+        const stepW = bw * (.34 + rnd() * .32);
+        const stepH = 5 + rnd() * Math.min(14, bh * .25);
+        context.fillRect(x + bw * .5 - stepW * .5, top - stepH, stepW, stepH + 1);
+        if (rnd() < .55) context.fillRect(x + bw * .5 - 1, top - stepH - 7 - rnd() * 12, 2, 20 + rnd() * 10);
+      } else if (roof < .42) {
+        context.fillRect(x + bw * (.25 + rnd() * .5), top - 8 - rnd() * 10, 3, 12);
+      }
+      if (windowChance > 0) {
+        const cellW = 5.5;
+        const cellH = 7.5;
+        const cols = Math.floor((bw - 4) / cellW);
+        const rows = Math.floor((bh - 6) / cellH);
+        for (let row = 0; row < rows; row += 1) {
+          for (let col = 0; col < cols; col += 1) {
+            if (rnd() > windowChance) continue;
+            const alpha = windowAlpha * (.3 + rnd() * .7);
+            const wx = x + 3 + col * cellW;
+            const wy = top + 4 + row * cellH;
+            context.fillStyle = rnd() > .22
+              ? `rgba(255,${200 + Math.floor(rnd() * 36)},${118 + Math.floor(rnd() * 60)},${alpha.toFixed(3)})`
+              : `rgba(168,204,255,${(alpha * .78).toFixed(3)})`;
+            context.fillRect(wx, wy, 2.3, 3.1);
+          }
+        }
+      }
+      x += bw + (rnd() < .3 ? rnd() * 8 : .5);
+    }
+  }
+
+  function paintSkyTower(context, x, baseY, towerWidth, towerHeight, color, beaconColor) {
+    context.fillStyle = color;
+    context.beginPath();
+    context.moveTo(x - towerWidth * .58, baseY);
+    context.quadraticCurveTo(x - towerWidth * .1, baseY - towerHeight * .55, x - towerWidth * .3, baseY - towerHeight);
+    context.lineTo(x + towerWidth * .3, baseY - towerHeight);
+    context.quadraticCurveTo(x + towerWidth * .1, baseY - towerHeight * .55, x + towerWidth * .58, baseY);
+    context.closePath();
+    context.fill();
+    context.fillRect(x - Math.max(1, towerWidth * .05), baseY - towerHeight * 1.34, Math.max(2, towerWidth * .1), towerHeight * .35);
+    context.fillStyle = beaconColor;
+    context.fillRect(x - 1.5, baseY - towerHeight * 1.36, 3, 3);
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 9; i += 1) {
+      const t = (i + .5) / 9;
+      const yy = baseY - towerHeight * t;
+      const half = towerWidth * (.58 - Math.abs(t - .5) * .5);
+      context.fillStyle = `rgba(186,120,255,${(.22 + .24 * Math.sin(i * 2.1)).toFixed(3)})`;
+      context.fillRect(x - half + 1, yy, 2, 2);
+      context.fillRect(x + half - 3, yy, 2, 2);
+    }
+    context.restore();
+  }
+
+  function paintNightSkyBackdrop(width, height, dpr) {
+    const rnd = mulberry32(24122619);
+    const small = width < 700;
+    const backdrop = document.createElement("canvas");
+    backdrop.width = Math.round(width * dpr);
+    backdrop.height = Math.round(height * dpr);
+    const context = backdrop.getContext("2d");
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const sky = context.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, "#01030a");
+    sky.addColorStop(.3, "#040a18");
+    sky.addColorStop(.52, "#071428");
+    sky.addColorStop(.7, "#0c1a31");
+    sky.addColorStop(.82, "#162038");
+    sky.addColorStop(.9, "#28233a");
+    sky.addColorStop(1, "#0b0d17");
+    context.fillStyle = sky;
+    context.fillRect(0, 0, width, height);
+
+    // 淡淡的银河
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 30; i += 1) {
+      const t = i / 29;
+      const x = lerp(width * .08, width * .92, t) + (rnd() - .5) * width * .12;
+      const y = lerp(height * .03, height * .7, t) + (rnd() - .5) * height * .1;
+      const radius = height * (.07 + rnd() * .1);
+      const haze = context.createRadialGradient(x, y, 0, x, y, radius);
+      haze.addColorStop(0, `rgba(${96 + Math.round(rnd() * 40)},${128 + Math.round(rnd() * 40)},255,${(.03 + rnd() * .036).toFixed(3)})`);
+      haze.addColorStop(.55, "rgba(80,110,220,.014)");
+      haze.addColorStop(1, "rgba(60,80,190,0)");
+      context.fillStyle = haze;
+      context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+    context.restore();
+
+    // 远处的细碎星尘
+    for (let i = 0; i < 150; i += 1) {
+      const x = rnd() * width;
+      const y = rnd() * height * .82;
+      context.fillStyle = `rgba(214,228,255,${(.08 + rnd() * .22).toFixed(3)})`;
+      context.beginPath();
+      context.arc(x, y, .4 + rnd() * .6, 0, TAU);
+      context.fill();
+    }
+
+    // 城市地平线的暖光
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    const horizon = context.createRadialGradient(width * .5, height * 1.02, 0, width * .5, height * 1.02, width * .66);
+    horizon.addColorStop(0, "rgba(255,150,84,.25)");
+    horizon.addColorStop(.4, "rgba(230,120,70,.11)");
+    horizon.addColorStop(1, "rgba(180,90,60,0)");
+    context.fillStyle = horizon;
+    context.fillRect(0, 0, width, height);
+    const spot = context.createRadialGradient(width * .7, height * .95, 0, width * .7, height * .95, width * .3);
+    spot.addColorStop(0, "rgba(255,170,96,.13)");
+    spot.addColorStop(1, "rgba(255,150,80,0)");
+    context.fillStyle = spot;
+    context.fillRect(0, 0, width, height);
+    context.restore();
+
+    // 远景、地标塔与近景天际线
+    paintSkyline(context, width, height, rnd, {
+      color: "#0a101c", minH: height * .03, maxH: height * .08, minW: 14, maxW: 44,
+      windowChance: .04, windowAlpha: .3
+    });
+    paintSkyTower(context, width * (small ? .8 : .73), height * .95, Math.max(15, width * .02), height * .16, "#070b15", "rgba(255,96,120,.8)");
+    paintSkyline(context, width, height, rnd, {
+      color: "#04070e", minH: height * .05, maxH: height * .13, minW: 22, maxW: small ? 46 : 68,
+      windowChance: .085, windowAlpha: .62
+    });
+    return backdrop;
+  }
+
+  function fitNightSkyCanvas() {
+    const dpr = nightSkyDpr();
+    const width = view.width;
+    const height = view.height;
+    nightSkyCanvas.width = Math.round(width * dpr);
+    nightSkyCanvas.height = Math.round(height * dpr);
+    nightSkyCanvas.style.width = `${width}px`;
+    nightSkyCanvas.style.height = `${height}px`;
+    nightSkyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (nightSkyState.running) buildNightSky();
+  }
+
+  function buildNightSky() {
+    const width = view.width;
+    const height = view.height;
+    nightSkyState.width = width;
+    nightSkyState.height = height;
+    nightSkyState.elapsed = 0;
+    nightSkyState.backdrop = paintNightSkyBackdrop(width, height, nightSkyDpr());
+    const rnd = mulberry32(24122620);
+    const starCount = clamp(Math.round((width * height) / 3200), 100, 360);
+    const starPalette = [[255, 255, 255], [222, 234, 255], [255, 244, 222], [190, 214, 255], [255, 224, 190]];
+    nightSkyState.stars = Array.from({ length: starCount }, () => {
+      const roll = rnd();
+      const big = roll > .93;
+      const medium = roll > .66 && !big;
+      return {
+        x: rnd() * width,
+        y: rnd() * height * .86,
+        r: big ? 1.5 + rnd() * 1.1 : medium ? .95 + rnd() * .65 : .5 + rnd() * .5,
+        alpha: big ? .85 + rnd() * .15 : medium ? .5 + rnd() * .34 : .24 + rnd() * .36,
+        rgb: starPalette[Math.floor(rnd() * starPalette.length)].join(","),
+        speed: .6 + rnd() * 2.4,
+        phase: rnd() * TAU,
+        big
+      };
+    });
+    nightSkyState.shooting.length = 0;
+    nightSkyState.nextShootingAt = 1.6 + rnd() * 2.2;
+  }
+
+  function drawNightSkyFrame(now) {
+    if (!nightSkyState.running) return;
+    const dt = Math.min(.05, Math.max(.001, (now - nightSkyState.lastTime) / 1000));
+    nightSkyState.lastTime = now;
+    nightSkyState.elapsed += dt;
+    const time = nightSkyState.elapsed;
+    const width = nightSkyState.width;
+    const height = nightSkyState.height;
+    const context = nightSkyCtx;
+    context.clearRect(0, 0, width, height);
+    if (nightSkyState.backdrop) context.drawImage(nightSkyState.backdrop, 0, 0, width, height);
+
+    for (const star of nightSkyState.stars) {
+      const twinkle = reducedMotion ? 1 : .62 + .38 * Math.sin(time * star.speed + star.phase);
+      const alpha = star.alpha * twinkle;
+      if (alpha <= .02) continue;
+      if (star.big) {
+        const size = star.r * 7;
+        context.globalAlpha = Math.min(1, alpha * .9);
+        context.drawImage(starGlowSprite, star.x - size, star.y - size, size * 2, size * 2);
+        context.globalAlpha = 1;
+      }
+      context.fillStyle = `rgba(${star.rgb},${Math.min(1, alpha).toFixed(3)})`;
+      context.beginPath();
+      context.arc(star.x, star.y, star.r, 0, TAU);
+      context.fill();
+      if (star.big) {
+        const length = star.r * 4.2 * (.7 + .3 * twinkle);
+        context.strokeStyle = `rgba(${star.rgb},${(alpha * .5).toFixed(3)})`;
+        context.lineWidth = .9;
+        context.beginPath();
+        context.moveTo(star.x - length, star.y);
+        context.lineTo(star.x + length, star.y);
+        context.moveTo(star.x, star.y - length);
+        context.lineTo(star.x, star.y + length);
+        context.stroke();
+      }
+    }
+
+    if (!reducedMotion && time >= nightSkyState.nextShootingAt) {
+      nightSkyState.shooting.push({
+        x: width * (.15 + random() * .65),
+        y: height * (.03 + random() * .2),
+        vx: (random() < .5 ? -1 : 1) * width * (.3 + random() * .2),
+        vy: height * (.12 + random() * .08),
+        age: 0,
+        life: .55 + random() * .3
+      });
+      nightSkyState.nextShootingAt = time + 2.6 + random() * 3.4;
+    }
+    for (let i = nightSkyState.shooting.length - 1; i >= 0; i -= 1) {
+      const meteor = nightSkyState.shooting[i];
+      meteor.age += dt;
+      if (meteor.age >= meteor.life) {
+        nightSkyState.shooting.splice(i, 1);
+        continue;
+      }
+      const progress = meteor.age / meteor.life;
+      const alpha = Math.sin(progress * Math.PI);
+      const hx = meteor.x + meteor.vx * progress;
+      const hy = meteor.y + meteor.vy * progress;
+      const tailProgress = Math.max(0, progress - .22);
+      const tx = meteor.x + meteor.vx * tailProgress;
+      const ty = meteor.y + meteor.vy * tailProgress;
+      const tail = context.createLinearGradient(tx, ty, hx, hy);
+      tail.addColorStop(0, "rgba(190,215,255,0)");
+      tail.addColorStop(1, `rgba(235,244,255,${(.85 * alpha).toFixed(3)})`);
+      context.strokeStyle = tail;
+      context.lineWidth = 1.6;
+      context.lineCap = "round";
+      context.beginPath();
+      context.moveTo(tx, ty);
+      context.lineTo(hx, hy);
+      context.stroke();
+    }
+    nightSkyState.frameId = requestAnimationFrame(drawNightSkyFrame);
+  }
+
+  function startNightSky() {
+    if (nightSkyState.running) return;
+    nightSkyState.running = true;
+    nightSkyState.lastTime = performance.now();
+    buildNightSky();
+    cancelAnimationFrame(nightSkyState.frameId);
+    nightSkyState.frameId = requestAnimationFrame(drawNightSkyFrame);
+  }
+
+  function stopNightSky() {
+    nightSkyState.running = false;
+    cancelAnimationFrame(nightSkyState.frameId);
+    nightSkyState.frameId = 0;
+  }
+
+  // ————— 许愿烟花 · 写实粒子烟花 —————
   const sparkSpriteCache = [];
   function getSparkSprite(colorIndex = 0) {
     if (sparkSpriteCache[colorIndex]) return sparkSpriteCache[colorIndex];
@@ -4045,20 +4335,60 @@
     return sprite;
   }
 
+  const FW_FOCAL = 1000;
+  const FW_TRAIL_FADE = 2.9;
+  const FW_PALETTES = {
+    gold: { body: [[255, 176, 60], [255, 196, 84], [252, 158, 44]], head: [255, 238, 200] },
+    amber: { body: [[255, 166, 56], [255, 186, 80], [246, 142, 42]], head: [255, 232, 180] },
+    silver: { body: [[236, 242, 255], [212, 228, 255], [250, 250, 246]], head: [255, 255, 255] },
+    ice: { body: [[110, 180, 255], [150, 210, 255], [90, 160, 250]], head: [225, 240, 255] },
+    blue: { body: [[132, 182, 255], [162, 202, 255], [108, 160, 250]], head: [235, 246, 255] },
+    purple: { body: [[176, 96, 245], [206, 120, 255], [150, 84, 230]], head: [240, 210, 255] },
+    pink: { body: [[255, 110, 180], [255, 150, 200], [240, 90, 160]], head: [255, 215, 235] },
+    red: { body: [[255, 80, 80], [240, 60, 70], [255, 110, 90]], head: [255, 215, 200] },
+    rose: { body: [[255, 100, 130], [255, 130, 150], [240, 80, 110]], head: [255, 220, 225] },
+    peach: { body: [[255, 160, 90], [255, 140, 70], [255, 185, 120]], head: [255, 244, 226] }
+  };
+
+  // 常规球形花型（金菊 / 紫罗兰 / 冰蓝 / 粉 / 红）：依据配色微调数量、阻力与寿命。
+  // drag 较大：礼花弹在 0.3 秒内迅速炸开到最大半径，随后在重力下缓缓下坠形成弯垂的光迹。
+  const FW_SHELL_CONFIG = {
+    gold: { streak: 132, drag: 4.6, gravity: 150, life: [2.1, 3.0], width: [1.3, 1.9], glow: 3.8, twinkleChance: .32, glitter: 26 },
+    purple: { streak: 122, drag: 4.9, gravity: 140, life: [1.95, 2.75], width: [1.2, 1.8], glow: 3.4, twinkleChance: .38, glitter: 34 },
+    ice: { streak: 122, drag: 4.9, gravity: 140, life: [1.95, 2.75], width: [1.2, 1.9], glow: 3.6, twinkleChance: .36, glitter: 30 },
+    pink: { streak: 112, drag: 5.0, gravity: 140, life: [1.9, 2.65], width: [1.15, 1.8], glow: 3.4, twinkleChance: .3, glitter: 26 },
+    red: { streak: 112, drag: 4.8, gravity: 145, life: [1.9, 2.65], width: [1.2, 1.85], glow: 3.4, twinkleChance: .26, glitter: 22 }
+  };
+
   const fireworksState = {
-    shots: [],
-    particles: [],
-    startTime: 0,
     active: false,
     frameId: 0,
-    endTime: 0,
+    startTime: 0,
+    prevTime: 0,
+    elapsed: 0,
     launchStart: .74,
     launchDuration: 1,
     fireworksStart: 1.74,
+    fireworksBegun: false,
+    launchCleared: false,
+    fadeDebt: 0,
+    idleFrames: 0,
+    endTime: 0,
     centerX: 0,
     centerY: 0,
     apexX: 0,
-    apexY: 0
+    apexY: 0,
+    width: 0,
+    height: 0,
+    unit: 200,
+    small: false,
+    density: 1,
+    widthScale: 1,
+    particles: [],
+    rockets: [],
+    sparks: [],
+    flashes: [],
+    shells: []
   };
 
   function fitFireworksCanvas() {
@@ -4079,116 +4409,840 @@
     };
   }
 
-  function drawFireworkShots(elapsed) {
-    for (const shot of fireworksState.shots) {
-      const progress = (elapsed - shot.delay) / shot.duration;
-      if (progress <= 0 || progress >= 1) continue;
-      const grow = 1 - Math.pow(1 - progress, 3);
-      const fade = progress < .12
-        ? progress / .12
-        : 1 - smoothstep(.62, 1, progress);
-      const size = shot.size * (.04 + grow * .96);
-      const rotation = (shot.rotation + progress * 24) * Math.PI / 180;
-      fireworksCtx.save();
-      fireworksCtx.translate(shot.x * view.width, shot.y * view.height);
-      fireworksCtx.rotate(rotation);
-      fireworksCtx.globalAlpha = fade;
-      fireworksCtx.drawImage(fireworkSpriteCache[shot.palette], -size * .5, -size * .5, size, size);
-      fireworksCtx.rotate(23 * Math.PI / 180);
-      fireworksCtx.globalAlpha = fade * .54;
-      fireworksCtx.drawImage(
-        fireworkSpriteCache[shot.palette],
-        -size * .34,
-        -size * .34,
-        size * .68,
-        size * .68
-      );
-      fireworksCtx.restore();
+  function randomSphereDirection(rnd, downBias = 0, flatten = 0) {
+    const u = rnd() * 2 - 1;
+    const angle = rnd() * TAU;
+    const s = Math.sqrt(1 - u * u);
+    let dx = s * Math.cos(angle);
+    let dy = s * Math.sin(angle);
+    let dz = u * (1 - flatten);
+    if (downBias > 0) dy += downBias * .55;
+    const length = Math.hypot(dx, dy, dz) || 1;
+    return [dx / length, dy / length, dz / length];
+  }
+
+  function pushTrailSpark(options) {
+    const persp = FW_FOCAL / (FW_FOCAL + options.z);
+    fireworksState.sparks.push({
+      kind: "trail",
+      cx: options.cx,
+      cy: options.cy,
+      x: options.x,
+      y: options.y,
+      z: options.z,
+      vx: options.vx,
+      vy: options.vy,
+      vz: options.vz,
+      px: options.cx + options.x * persp,
+      py: options.cy + options.y * persp,
+      drag: options.drag,
+      gravity: options.gravity,
+      age: 0,
+      life: options.life,
+      r: options.rgb[0],
+      g: options.rgb[1],
+      b: options.rgb[2],
+      hr: options.headRgb[0],
+      hg: options.headRgb[1],
+      hb: options.headRgb[2],
+      width: options.width,
+      glow: options.glow,
+      alpha: options.alpha === undefined ? 1 : options.alpha,
+      twinkle: options.twinkle ? 1 : 0,
+      twinkleSpeed: 22 + random() * 30,
+      twinklePhase: random() * TAU
+    });
+  }
+
+  function pushDotSpark(options) {
+    const persp = FW_FOCAL / (FW_FOCAL + options.z);
+    fireworksState.sparks.push({
+      kind: "dot",
+      cx: options.cx,
+      cy: options.cy,
+      x: options.x || 0,
+      y: options.y || 0,
+      z: options.z || 0,
+      vx: options.vx,
+      vy: options.vy,
+      vz: options.vz || 0,
+      px: options.cx + (options.x || 0) * persp,
+      py: options.cy + (options.y || 0) * persp,
+      drag: options.drag,
+      gravity: options.gravity,
+      age: 0,
+      life: options.life,
+      r: options.rgb[0],
+      g: options.rgb[1],
+      b: options.rgb[2],
+      hr: options.rgb[0],
+      hg: options.rgb[1],
+      hb: options.rgb[2],
+      size: options.size,
+      alpha: options.alpha === undefined ? 1 : options.alpha,
+      twinkleSpeed: 26 + random() * 38,
+      twinklePhase: random() * TAU
+    });
+  }
+
+  function pushDashSpark(options) {
+    const persp = FW_FOCAL / (FW_FOCAL + options.z);
+    fireworksState.sparks.push({
+      kind: "dash",
+      cx: options.cx,
+      cy: options.cy,
+      x: options.x || 0,
+      y: options.y || 0,
+      z: options.z || 0,
+      vx: options.vx,
+      vy: options.vy,
+      vz: options.vz || 0,
+      px: options.cx + (options.x || 0) * persp,
+      py: options.cy + (options.y || 0) * persp,
+      drag: options.drag,
+      gravity: options.gravity,
+      age: 0,
+      life: options.life,
+      r: options.rgb[0],
+      g: options.rgb[1],
+      b: options.rgb[2],
+      hr: 255,
+      hg: 252,
+      hb: 244,
+      ux: options.ux,
+      uy: options.uy,
+      len: options.len,
+      width: options.width,
+      alpha: options.alpha === undefined ? 1 : options.alpha,
+      twinkle: options.twinkle ? 1 : 0,
+      twinkleSpeed: 30 + random() * 30,
+      twinklePhase: random() * TAU
+    });
+  }
+
+  function spawnPeony(entry) {
+    const cfg = FW_SHELL_CONFIG[entry.palette] || FW_SHELL_CONFIG.gold;
+    const pal = FW_PALETTES[entry.palette] || FW_PALETTES.gold;
+    const rnd = random;
+    const { x: cx, y: cy, radius: R } = entry;
+    const density = fireworksState.density;
+    const wScale = fireworksState.widthScale;
+
+    const streakCount = Math.round(cfg.streak * density * (entry.main ? 1.15 : 1));
+    for (let i = 0; i < streakCount; i += 1) {
+      const [dx, dy, dz] = randomSphereDirection(rnd);
+      const drag = cfg.drag * (.9 + rnd() * .2);
+      const reach = R * (.82 + rnd() * .24);
+      const speed = reach * drag;
+      pushTrailSpark({
+        cx, cy,
+        x: dx * R * .03, y: dy * R * .03, z: dz * R * .03,
+        vx: dx * speed, vy: dy * speed, vz: dz * speed,
+        drag,
+        gravity: cfg.gravity * (.86 + rnd() * .28),
+        life: lerp(cfg.life[0], cfg.life[1], rnd()),
+        rgb: pal.body[Math.floor(rnd() * pal.body.length)],
+        headRgb: pal.head,
+        width: lerp(cfg.width[0], cfg.width[1], rnd()) * wScale,
+        glow: cfg.glow * wScale * (.75 + rnd() * .55),
+        alpha: .42 + rnd() * .2,
+        twinkle: rnd() < cfg.twinkleChance
+      });
     }
+    const glitterCount = Math.round(cfg.glitter * density);
+    for (let i = 0; i < glitterCount; i += 1) {
+      const [dx, dy, dz] = randomSphereDirection(rnd);
+      const drag = 4.3 + rnd() * .7;
+      const speed = R * (.9 + rnd() * .3) * drag;
+      pushDotSpark({
+        cx, cy,
+        x: dx * R * .05, y: dy * R * .05, z: dz * R * .05,
+        vx: dx * speed, vy: dy * speed, vz: dz * speed,
+        drag,
+        gravity: cfg.gravity * .8,
+        life: 1.1 + rnd() * 1.1,
+        rgb: rnd() < .5 ? [255, 250, 235] : pal.head,
+        size: (1.1 + rnd() * 1.3) * wScale,
+        alpha: .62
+      });
+    }
+  }
+
+  function spawnWillow(entry) {
+    const pal = FW_PALETTES.gold;
+    const rnd = random;
+    const { x: cx, y: cy, radius: R } = entry;
+    const density = fireworksState.density;
+    const wScale = fireworksState.widthScale;
+    const count = Math.round(92 * density);
+    for (let i = 0; i < count; i += 1) {
+      const [dx, dy, dz] = randomSphereDirection(rnd);
+      const drag = 2.5 * (.9 + rnd() * .2);
+      const speed = R * (.82 + rnd() * .26) * drag;
+      pushTrailSpark({
+        cx, cy,
+        x: dx * R * .03, y: dy * R * .03, z: dz * R * .03,
+        vx: dx * speed, vy: dy * speed - R * .22, vz: dz * speed,
+        drag,
+        gravity: 150 + rnd() * 50,
+        life: 2.7 + rnd() * 1.0,
+        rgb: rnd() < .3 ? [255, 210, 140] : pal.body[Math.floor(rnd() * 3)],
+        headRgb: pal.head,
+        width: (1.35 + rnd() * .6) * wScale,
+        glow: 3.4 * wScale * (.8 + rnd() * .4),
+        alpha: .44 + rnd() * .18,
+        twinkle: rnd() < .4
+      });
+    }
+    const tips = Math.round(44 * density);
+    for (let i = 0; i < tips; i += 1) {
+      const [dx, dy, dz] = randomSphereDirection(rnd);
+      const drag = 2.6 + rnd() * .3;
+      const speed = R * (.9 + rnd() * .22) * drag;
+      pushDotSpark({
+        cx, cy,
+        x: dx * R * .05, y: dy * R * .05, z: dz * R * .05,
+        vx: dx * speed, vy: dy * speed - R * .15, vz: dz * speed,
+        drag,
+        gravity: 150 + rnd() * 44,
+        life: 2.3 + rnd() * 1.1,
+        rgb: [255, 226, 170],
+        size: (1.1 + rnd() * 1.3) * wScale,
+        alpha: .66
+      });
+    }
+  }
+
+  function spawnPalm(entry) {
+    const pal = FW_PALETTES[entry.palette] || FW_PALETTES.silver;
+    const rnd = random;
+    const { x: cx, y: cy, radius: R } = entry;
+    const density = fireworksState.density;
+    const wScale = fireworksState.widthScale;
+    const count = Math.round(64 * density);
+    for (let i = 0; i < count; i += 1) {
+      const angle = Math.PI * (.08 + rnd() * .84);
+      const dz = (rnd() - .5) * 1.1;
+      const length = Math.hypot(Math.cos(angle), Math.sin(angle), dz) || 1;
+      const dx = Math.cos(angle) / length;
+      const dy = Math.sin(angle) / length;
+      const dzed = dz / length;
+      const drag = 2.9 * (.9 + rnd() * .2);
+      const speed = R * (.8 + rnd() * .3) * drag;
+      pushTrailSpark({
+        cx, cy,
+        x: dx * R * .03, y: dy * R * .03, z: dzed * R * .03,
+        vx: dx * speed, vy: dy * speed - R * .35, vz: dzed * speed,
+        drag,
+        gravity: 165 + rnd() * 40,
+        life: 2.4 + rnd() * .8,
+        rgb: pal.body[Math.floor(rnd() * pal.body.length)],
+        headRgb: pal.head,
+        width: (1.6 + rnd() * .7) * wScale,
+        glow: 3.6 * wScale,
+        alpha: .46 + rnd() * .16,
+        twinkle: rnd() < .25
+      });
+    }
+    const gold = Math.round(18 * density);
+    for (let i = 0; i < gold; i += 1) {
+      const [dx, dy, dz] = randomSphereDirection(rnd);
+      const drag = 3.4 + rnd() * .5;
+      const speed = R * (.7 + rnd() * .3) * drag;
+      pushDotSpark({
+        cx, cy,
+        x: 0, y: 0, z: 0,
+        vx: dx * speed, vy: dy * speed, vz: dz * speed,
+        drag, gravity: 110, life: 1.6 + rnd() * 1.0,
+        rgb: [255, 220, 160],
+        size: (1.1 + rnd() * 1.2) * wScale,
+        alpha: .64
+      });
+    }
+  }
+
+  function spawnCrackle(entry) {
+    const rnd = random;
+    const { x: cx, y: cy, radius: R } = entry;
+    const density = fireworksState.density;
+    const wScale = fireworksState.widthScale;
+    const palette = [[255, 250, 235], [216, 232, 255], [255, 232, 190], [255, 255, 255]];
+    const count = Math.round(130 * density);
+    for (let i = 0; i < count; i += 1) {
+      const [dx, dy, dz] = randomSphereDirection(rnd);
+      const drag = 4.2 + rnd() * .7;
+      const speed = R * (.7 + rnd() * .45) * drag;
+      pushDotSpark({
+        cx, cy,
+        x: 0, y: 0, z: 0,
+        vx: dx * speed, vy: dy * speed, vz: dz * speed,
+        drag,
+        gravity: 60 + rnd() * 30,
+        life: 1.0 + rnd() * 1.15,
+        rgb: palette[Math.floor(rnd() * palette.length)],
+        size: (1.0 + rnd() * 1.4) * wScale,
+        alpha: .66
+      });
+    }
+  }
+
+  function spawnPistil(entry) {
+    const rnd = random;
+    const { x: cx, y: cy, radius: R } = entry;
+    const density = fireworksState.density;
+    const wScale = fireworksState.widthScale;
+    const pal = FW_PALETTES.peach;
+
+    // 1) 花蕊射线：在画面平面内均匀展开的直线光芒
+    const rayCount = Math.max(24, Math.round(56 * density));
+    for (let i = 0; i < rayCount; i += 1) {
+      const angle = (i / rayCount) * TAU + (rnd() - .5) * .05;
+      const dz = (rnd() - .5) * .34;
+      const length = Math.hypot(1, dz);
+      const dx = Math.cos(angle) / length;
+      const dy = Math.sin(angle) / length;
+      const drag = 6.0 * (.94 + rnd() * .12);
+      const speed = R * (1.0 + rnd() * .06) * drag;
+      pushTrailSpark({
+        cx, cy,
+        x: 0, y: 0, z: 0,
+        vx: dx * speed, vy: dy * speed, vz: (dz / length) * speed * .4,
+        drag, gravity: 26, life: 1.4 + rnd() * .5,
+        rgb: rnd() < .45 ? [255, 220, 170] : [255, 180, 108],
+        headRgb: pal.head,
+        width: (1.7 + rnd() * .5) * wScale,
+        glow: 3.8 * wScale * (.85 + rnd() * .3),
+        alpha: .5
+      });
+    }
+    // 2) 内层橙桃色短瓣
+    const petalCount = Math.round(30 * density);
+    for (let i = 0; i < petalCount; i += 1) {
+      const [dx, dy, dz] = randomSphereDirection(rnd, 0, .8);
+      const drag = 5.6 * (.9 + rnd() * .2);
+      const speed = R * (.44 + rnd() * .14) * drag;
+      pushTrailSpark({
+        cx, cy,
+        x: 0, y: 0, z: 0,
+        vx: dx * speed, vy: dy * speed, vz: dz * speed,
+        drag, gravity: 32, life: 1.2 + rnd() * .45,
+        rgb: rnd() < .5 ? [255, 150, 80] : [255, 176, 108],
+        headRgb: pal.head,
+        width: (2.2 + rnd() * .7) * wScale,
+        glow: 4.8 * wScale,
+        alpha: .55
+      });
+    }
+    // 3) 外圈白色刻度光环
+    const ringCount = Math.max(16, Math.round(36 * density));
+    for (let i = 0; i < ringCount; i += 1) {
+      const angle = (i / ringCount) * TAU + .08;
+      const dz = (rnd() - .5) * .16;
+      const length = Math.hypot(1, dz);
+      const ux = Math.cos(angle) / length;
+      const uy = Math.sin(angle) / length;
+      const drag = 8.0 * (.95 + rnd() * .08);
+      const speed = R * (1.02 + rnd() * .03) * drag;
+      pushDashSpark({
+        cx, cy,
+        x: 0, y: 0, z: 0,
+        vx: ux * speed, vy: uy * speed, vz: 0,
+        drag, gravity: 14, life: 2.0 + rnd() * .4,
+        rgb: rnd() < .5 ? [225, 236, 255] : [255, 248, 235],
+        ux, uy,
+        len: (7 + rnd() * 6) * wScale,
+        width: (1.5 + rnd() * .5) * wScale,
+        alpha: .66
+      });
+    }
+    // 4) 垂落金柳
+    const fallCount = Math.round(48 * density);
+    for (let i = 0; i < fallCount; i += 1) {
+      const angle = Math.PI * (.12 + rnd() * .76);
+      const dz = (rnd() - .5) * .9;
+      const length = Math.hypot(Math.cos(angle), Math.sin(angle), dz) || 1;
+      const dx = Math.cos(angle) / length;
+      const dy = Math.sin(angle) / length;
+      const dzed = dz / length;
+      const drag = 2.6 * (.9 + rnd() * .2);
+      const speed = R * (.9 + rnd() * .25) * drag;
+      pushTrailSpark({
+        cx, cy,
+        x: 0, y: 0, z: 0,
+        vx: dx * speed, vy: dy * speed - R * .18, vz: dzed * speed,
+        drag, gravity: 130 + rnd() * 40, life: 2.7 + rnd() * .9,
+        rgb: FW_PALETTES.gold.body[Math.floor(rnd() * 3)],
+        headRgb: FW_PALETTES.gold.head,
+        width: (1.3 + rnd() * .55) * wScale,
+        glow: 3.4 * wScale,
+        alpha: .44 + rnd() * .15,
+        twinkle: rnd() < .35
+      });
+    }
+    // 5) 碎钻闪光
+    const dust = Math.round(34 * density);
+    for (let i = 0; i < dust; i += 1) {
+      const [dx, dy, dz] = randomSphereDirection(rnd);
+      const drag = 3.4 + rnd() * .8;
+      const speed = R * (.75 + rnd() * .4) * drag;
+      pushDotSpark({
+        cx, cy,
+        x: 0, y: 0, z: 0,
+        vx: dx * speed, vy: dy * speed, vz: dz * speed,
+        drag, gravity: 84, life: 1.6 + rnd() * 1.2,
+        rgb: [255, 234, 200],
+        size: (1.1 + rnd() * 1.2) * wScale,
+        alpha: .62
+      });
+    }
+  }
+
+  function burstEntry(entry) {
+    if (entry.fired) return;
+    entry.fired = true;
+    const pal = FW_PALETTES[entry.palette] || FW_PALETTES.gold;
+    fireworksState.flashes.push({
+      x: entry.x,
+      y: entry.y,
+      age: 0,
+      life: entry.type === "pistil" ? .4 : entry.main ? .36 : .28,
+      size: entry.radius * (entry.type === "pistil" ? .98 : entry.main ? .88 : .64),
+      alpha: entry.type === "pistil" || entry.main ? .8 : .64,
+      rgb: pal.head
+    });
+    if (entry.type !== "crackle") {
+      // 绽放后留在花心的暖色余晖，让消散中的烟花中心保持温润的金色而非灰雾。
+      fireworksState.flashes.push({
+        x: entry.x,
+        y: entry.y,
+        age: 0,
+        life: entry.type === "pistil" ? 1.8 : entry.type === "willow" ? 1.4 : 1.2,
+        size: entry.radius * (entry.type === "pistil" ? .85 : .7),
+        alpha: entry.type === "pistil" ? .17 : .1,
+        soft: true,
+        rgb: pal.head
+      });
+    }
+    switch (entry.type) {
+      case "willow": spawnWillow(entry); break;
+      case "palm": spawnPalm(entry); break;
+      case "crackle": spawnCrackle(entry); break;
+      case "pistil": spawnPistil(entry); break;
+      default: spawnPeony(entry);
+    }
+  }
+
+  function spawnRocket(entry) {
+    const startY = fireworksState.height * (.965 + random() * .015);
+    fireworksState.rockets.push({
+      entry,
+      x0: entry.launchX,
+      y0: startY,
+      x1: entry.x,
+      y1: entry.y,
+      launchedAt: fireworksState.elapsed,
+      duration: Math.max(.2, entry.burstAt - entry.launchAt),
+      px: entry.launchX,
+      py: startY,
+      wobble: (random() - .5) * 12,
+      wobbleSpeed: 13 + random() * 8,
+      phase: random() * TAU,
+      dustAcc: 0
+    });
+  }
+
+  function updateRockets() {
+    const context = fireworksCtx;
+    const rockets = fireworksState.rockets;
+    const elapsed = fireworksState.elapsed;
+    const wScale = fireworksState.widthScale;
+    for (let i = rockets.length - 1; i >= 0; i -= 1) {
+      const rocket = rockets[i];
+      const progress = clamp((elapsed - rocket.launchedAt) / rocket.duration, 0, 1);
+      if (progress >= 1) {
+        rockets.splice(i, 1);
+        burstEntry(rocket.entry);
+        continue;
+      }
+      const age = elapsed - rocket.launchedAt;
+      const eased = 1 - Math.pow(1 - progress, 1.7);
+      const sway = Math.sin(age * rocket.wobbleSpeed + rocket.phase) * rocket.wobble * (1 - eased) * (1 - progress * .6);
+      const x = lerp(rocket.x0, rocket.x1, eased) + sway;
+      const y = lerp(rocket.y0, rocket.y1, eased);
+      const fadeIn = smoothstep(0, .1, progress);
+
+      context.globalAlpha = .09 * fadeIn;
+      context.strokeStyle = "rgb(255,182,84)";
+      context.lineWidth = 2.8 * wScale;
+      context.lineCap = "round";
+      context.beginPath();
+      context.moveTo(rocket.px, rocket.py);
+      context.lineTo(x, y);
+      context.stroke();
+      context.globalAlpha = .42 * fadeIn;
+      context.strokeStyle = "rgb(255,232,190)";
+      context.lineWidth = 1.0 * wScale;
+      context.beginPath();
+      context.moveTo(rocket.px, rocket.py);
+      context.lineTo(x, y);
+      context.stroke();
+      const headSize = 7.5 * wScale;
+      context.globalAlpha = fadeIn * .85;
+      context.drawImage(getGlowSprite(255, 208, 140), x - headSize, y - headSize, headSize * 2, headSize * 2);
+      context.globalAlpha = 1;
+
+      rocket.dustAcc += (elapsed - (rocket.lastElapsed === undefined ? elapsed : rocket.lastElapsed));
+      rocket.lastElapsed = elapsed;
+      let guard = 0;
+      while (rocket.dustAcc >= .05 && guard++ < 6) {
+        rocket.dustAcc -= .05;
+        pushDotSpark({
+          cx: x + (random() - .5) * 1.6,
+          cy: y + random() * 4,
+          vx: (random() - .5) * 18,
+          vy: 12 + random() * 26,
+          drag: 2.2 + random() * .6,
+          gravity: 46,
+          life: .26 + random() * .4,
+          rgb: [255, 190, 110],
+          size: (.6 + random() * .7) * wScale,
+          alpha: .55
+        });
+      }
+      rocket.px = x;
+      rocket.py = y;
+    }
+  }
+
+  function updateFlashes(dt) {
+    const context = fireworksCtx;
+    const flashes = fireworksState.flashes;
+    const frameScale = clamp(dt * 60, .35, 1.8);
+    for (let i = flashes.length - 1; i >= 0; i -= 1) {
+      const flash = flashes[i];
+      flash.age += dt;
+      if (flash.age >= flash.life) {
+        flashes.splice(i, 1);
+        continue;
+      }
+      const progress = flash.age / flash.life;
+      const grow = 1 - Math.pow(1 - progress, 3);
+      const falloff = flash.soft ? 1.5 : 2.2;
+      const alpha = Math.min(1, Math.pow(1 - progress, falloff) * flash.alpha * frameScale);
+      const size = flash.size * (.45 + grow * .75);
+      context.globalAlpha = alpha;
+      context.drawImage(fwFlashSprite, flash.x - size, flash.y - size, size * 2, size * 2);
+      context.globalAlpha = 1;
+    }
+  }
+
+  function updateSparks(dt) {
+    const context = fireworksCtx;
+    const sparks = fireworksState.sparks;
+    const frameScale = clamp(dt * 60, .35, 1.8);
+    let writeIndex = 0;
+    for (let i = 0; i < sparks.length; i += 1) {
+      const spark = sparks[i];
+      spark.age += dt;
+      if (spark.age >= spark.life) continue;
+      const damp = Math.exp(-spark.drag * dt);
+      spark.vx *= damp;
+      spark.vy *= damp;
+      spark.vz *= damp;
+      spark.vy += spark.gravity * dt;
+      spark.x += spark.vx * dt;
+      spark.y += spark.vy * dt;
+      spark.z += spark.vz * dt;
+      const persp = FW_FOCAL / Math.max(160, FW_FOCAL + spark.z);
+      const sx = spark.cx + spark.x * persp;
+      const sy = spark.cy + spark.y * persp;
+      const x0 = spark.px;
+      const y0 = spark.py;
+      spark.px = sx;
+      spark.py = sy;
+      sparks[writeIndex++] = spark;
+
+      const lifeT = spark.age / spark.life;
+      let alpha = spark.alpha * Math.pow(1 - lifeT, 1.25);
+      if (spark.age < .04) alpha *= spark.age / .04;
+      const wave = Math.sin(spark.age * spark.twinkleSpeed + spark.twinklePhase);
+      if (spark.kind === "dot") {
+        alpha *= lerp(.45, Math.pow(Math.abs(wave), 3), smoothstep(.08, .35, lifeT));
+      } else if (spark.twinkle) {
+        alpha *= lerp(1, .38 + .62 * Math.abs(wave), smoothstep(.45, .8, lifeT));
+      }
+      if (alpha <= .012) continue;
+      const drawAlpha = Math.min(1, alpha * frameScale);
+
+      if (spark.kind === "dot") {
+        const size = spark.size * (.75 + .45 * persp) * (.75 + .35 * Math.min(1, alpha));
+        context.globalAlpha = Math.min(1, drawAlpha * 1.05);
+        context.drawImage(getGlowSprite(spark.r, spark.g, spark.b), sx - size, sy - size, size * 2, size * 2);
+        context.globalAlpha = 1;
+      } else if (spark.kind === "dash") {
+        const len = spark.len * (.7 + .35 * persp);
+        const heat = spark.age < .2 ? 1 - spark.age / .2 : 0;
+        const r = Math.round(lerp(spark.r, spark.hr, heat * .7));
+        const g = Math.round(lerp(spark.g, spark.hg, heat * .7));
+        const b = Math.round(lerp(spark.b, spark.hb, heat * .7));
+        context.strokeStyle = getLineShade(r, g, b, drawAlpha);
+        context.lineWidth = spark.width;
+        context.lineCap = "round";
+        context.beginPath();
+        context.moveTo(sx - spark.ux * len * .5, sy - spark.uy * len * .5);
+        context.lineTo(sx + spark.ux * len * .5, sy + spark.uy * len * .5);
+        context.stroke();
+      } else {
+        const width = spark.width * (.72 + .38 * persp);
+        const heat = spark.age < .22 ? 1 - spark.age / .22 : 0;
+        const r = Math.round(lerp(spark.r, spark.hr, heat * .55));
+        const g = Math.round(lerp(spark.g, spark.hg, heat * .55));
+        const b = Math.round(lerp(spark.b, spark.hb, heat * .55));
+        context.strokeStyle = getLineShade(r, g, b, drawAlpha);
+        context.lineWidth = width;
+        context.lineCap = "round";
+        context.beginPath();
+        context.moveTo(x0, y0);
+        context.lineTo(sx, sy);
+        context.stroke();
+        if (alpha > .2) {
+          const size = spark.glow * (.55 + 0.4 * persp) * (.45 + 0.45 * Math.min(1, alpha));
+          context.globalAlpha = Math.min(1, drawAlpha * .55);
+          context.drawImage(getGlowSprite(spark.r, spark.g, spark.b), sx - size, sy - size, size * 2, size * 2);
+          context.globalAlpha = 1;
+        }
+      }
+    }
+    sparks.length = writeIndex;
+  }
+
+  function drawWishPrelude(elapsed) {
+    const context = fireworksCtx;
+    for (const spark of fireworksState.particles) {
+      const progress = (elapsed - spark.delay) / spark.duration;
+      if (progress <= 0 || progress >= 1) continue;
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const inverse = 1 - eased;
+      const x = inverse * inverse * spark.x
+        + 2 * inverse * eased * spark.controlX
+        + eased * eased * fireworksState.centerX;
+      const y = inverse * inverse * spark.y
+        + 2 * inverse * eased * spark.controlY
+        + eased * eased * fireworksState.centerY;
+      const fadeIn = smoothstep(0, .14, progress);
+      const fadeOut = 1 - smoothstep(.72, 1, progress);
+      const alpha = fadeIn * fadeOut;
+      const size = spark.size * (1 - eased * .64);
+      const sprite = getSparkSprite(spark.color);
+      const trailProgress = clamp(progress - .075, 0, 1);
+      const trailEased = 1 - Math.pow(1 - trailProgress, 3);
+      const trailInverse = 1 - trailEased;
+      const trailX = trailInverse * trailInverse * spark.x
+        + 2 * trailInverse * trailEased * spark.controlX
+        + trailEased * trailEased * fireworksState.centerX;
+      const trailY = trailInverse * trailInverse * spark.y
+        + 2 * trailInverse * trailEased * spark.controlY
+        + trailEased * trailEased * fireworksState.centerY;
+      context.globalAlpha = alpha * .42;
+      context.drawImage(sprite, trailX - size * 1.7, trailY - size * 1.7, size * 3.4, size * 3.4);
+      context.globalAlpha = alpha;
+      context.drawImage(sprite, x - size * .5, y - size * .5, size, size);
+    }
+
+    const appear = smoothstep(.1, .65, elapsed);
+    const orbSprite = getOrbSprite();
+    if (elapsed < fireworksState.launchStart) {
+      const size = 74 * appear;
+      context.globalAlpha = appear;
+      context.drawImage(orbSprite, fireworksState.centerX - size * .5, fireworksState.centerY - size * .5, size, size);
+    } else {
+      const launch = clamp((elapsed - fireworksState.launchStart) / fireworksState.launchDuration, 0, 1);
+      for (let trailIndex = 6; trailIndex >= 1; trailIndex -= 1) {
+        const trailProgress = launch - trailIndex * .028;
+        if (trailProgress < 0) continue;
+        const point = orbPosition(trailProgress);
+        const size = lerp(84, 40, clamp(trailProgress, 0, 1)) * (1 - trailIndex * .09);
+        context.globalAlpha = .2 * (1 - trailIndex / 8);
+        context.drawImage(orbSprite, point.x - size * .5, point.y - size * .5, size, size);
+      }
+      const point = orbPosition(launch);
+      const size = lerp(86, 42, launch);
+      context.globalAlpha = 1;
+      context.drawImage(orbSprite, point.x - size * .5, point.y - size * .5, size, size);
+    }
+    context.globalAlpha = 1;
+  }
+
+  function buildFireworkShow() {
+    const width = fireworksState.width;
+    const height = fireworksState.height;
+    const unit = fireworksState.unit;
+    const entries = [];
+    const add = (at, type, x, y, mult, palette, extra = {}) => {
+      entries.push({
+        burstAt: at,
+        type,
+        palette,
+        x: x * width,
+        y: y * height,
+        radius: unit * mult,
+        hasRocket: extra.hasRocket !== false && extra.rocket !== false,
+        launchAt: 0,
+        launchX: 0,
+        launched: false,
+        fired: false,
+        main: !!extra.main
+      });
+    };
+
+    // 第一波：光球在夜空最高点炸开，随后多枚礼花弹几乎同时绽放，铺满整片星野。
+    add(0, "gold", .5, .31, 1.06, "gold", { rocket: false, main: true });
+    add(.14, "purple", .20, .44, .72, "purple");
+    add(.28, "ice", .80, .36, .74, "ice");
+    add(.46, "red", .12, .68, .56, "red");
+    add(.60, "gold", .88, .64, .62, "gold");
+    add(.78, "crackle", .34, .15, .52, "silver", { rocket: false });
+    add(.92, "pink", .66, .14, .54, "pink");
+    // 第二波：金色垂柳与紫、冰蓝、红交叠垂落。
+    add(1.36, "willow", .50, .21, 1.12, "gold");
+    add(1.62, "purple", .25, .53, .62, "purple");
+    add(1.86, "ice", .77, .50, .64, "ice");
+    add(2.18, "gold", .87, .22, .64, "gold", { rocket: false });
+    add(2.42, "crackle", .42, .42, .50, "silver", { rocket: false });
+    add(2.66, "red", .15, .25, .50, "red");
+    add(2.94, "gold", .62, .61, .56, "gold", { rocket: false });
+    add(3.16, "pink", .90, .42, .50, "pink", { rocket: false });
+    // 第三波。
+    add(3.46, "ice", .28, .33, .66, "ice");
+    add(3.72, "gold", .72, .28, .70, "gold");
+    add(3.98, "crackle", .50, .54, .50, "silver", { rocket: false });
+    add(4.22, "red", .12, .52, .52, "red", { rocket: false });
+    add(4.44, "purple", .87, .56, .56, "purple", { rocket: false });
+    // 第四波：压轴的桃色花蕊大烟花，周围由金菊、冰蓝、银白垂枝与红粉环绕。
+    add(4.74, "pistil", .50, .27, 1.26, "peach");
+    add(4.98, "gold", .18, .40, .58, "gold", { rocket: false });
+    add(5.18, "ice", .82, .36, .58, "ice", { rocket: false });
+    add(5.46, "crackle", .31, .62, .46, "silver", { rocket: false });
+    add(5.66, "palm", .80, .24, .80, "silver");
+    add(5.88, "red", .19, .22, .42, "red", { rocket: false });
+    add(6.06, "pink", .70, .61, .46, "pink", { rocket: false });
+
+    entries[0].x = fireworksState.apexX;
+    entries[0].y = fireworksState.apexY;
+
+    let latest = 0;
+    for (const entry of entries) {
+      if (entry.hasRocket) {
+        const rise = clamp((height * .965 - entry.y) / (height * 1.12), .55, .95);
+        entry.launchAt = entry.burstAt - rise;
+        entry.launchX = clamp(entry.x + (random() - .5) * width * .16, width * .05, width * .95);
+      }
+      entry.burstAt += fireworksState.fireworksStart;
+      entry.launchAt += fireworksState.fireworksStart;
+      const tail = entry.type === "pistil" ? 3.9
+        : entry.type === "willow" ? 3.8
+          : entry.type === "palm" ? 3.3
+            : entry.type === "crackle" ? 2.2 : 3.0;
+      latest = Math.max(latest, entry.burstAt + tail);
+    }
+    fireworksState.endTime = latest + 1.15;
+    return entries;
   }
 
   function drawWishSequenceFrame(now) {
     if (!fireworksState.active) return;
+    const dt = Math.min(.05, Math.max(.001, (now - fireworksState.prevTime) / 1000));
+    fireworksState.prevTime = now;
     const elapsed = (now - fireworksState.startTime) / 1000;
-    fireworksCtx.clearRect(0, 0, view.width, view.height);
-    fireworksCtx.save();
+    fireworksState.elapsed = elapsed;
+    const context = fireworksCtx;
+
+    // 用逐帧淡出的方式保留光迹，形成烟花与升空礼花弹的长拖尾。
+    if (elapsed < fireworksState.launchStart) {
+      // 文字化作光点聚拢阶段：每帧淡出即可，不留残影。
+      context.save();
+      context.globalCompositeOperation = "destination-out";
+      context.fillStyle = "rgba(0,0,0,.55)";
+      context.fillRect(0, 0, view.width, view.height);
+      context.restore();
+    } else {
+      // 光球升起后切换为持久拖尾；切换瞬间清掉聚合阶段的残影。
+      if (!fireworksState.launchCleared) {
+        fireworksState.launchCleared = true;
+        context.clearRect(0, 0, view.width, view.height);
+      }
+      // 8 位 alpha 下逐帧微小淡出会被四舍五入“卡住”，累积到阈值再统一淡出一次，拖尾才能干净消散。
+      const fadeRate = elapsed < fireworksState.fireworksStart ? 3.2 : FW_TRAIL_FADE;
+      fireworksState.fadeDebt += 1 - Math.exp(-dt * fadeRate);
+      if (fireworksState.fadeDebt >= .07) {
+        const step = Math.min(.45, fireworksState.fadeDebt);
+        fireworksState.fadeDebt = 0;
+        context.save();
+        context.globalCompositeOperation = "destination-out";
+        context.fillStyle = `rgba(0,0,0,${step.toFixed(4)})`;
+        context.fillRect(0, 0, view.width, view.height);
+        context.restore();
+      }
+    }
 
     if (elapsed < fireworksState.fireworksStart) {
-      for (const spark of fireworksState.particles) {
-        const progress = (elapsed - spark.delay) / spark.duration;
-        if (progress <= 0 || progress >= 1) continue;
-        const eased = 1 - Math.pow(1 - progress, 3);
-        const inverse = 1 - eased;
-        const x = inverse * inverse * spark.x
-          + 2 * inverse * eased * spark.controlX
-          + eased * eased * fireworksState.centerX;
-        const y = inverse * inverse * spark.y
-          + 2 * inverse * eased * spark.controlY
-          + eased * eased * fireworksState.centerY;
-        const fadeIn = smoothstep(0, .14, progress);
-        const fadeOut = 1 - smoothstep(.72, 1, progress);
-        const alpha = fadeIn * fadeOut;
-        const size = spark.size * (1 - eased * .64);
-        const sprite = getSparkSprite(spark.color);
-        const trailProgress = clamp(progress - .075, 0, 1);
-        const trailEased = 1 - Math.pow(1 - trailProgress, 3);
-        const trailInverse = 1 - trailEased;
-        const trailX = trailInverse * trailInverse * spark.x
-          + 2 * trailInverse * trailEased * spark.controlX
-          + trailEased * trailEased * fireworksState.centerX;
-        const trailY = trailInverse * trailInverse * spark.y
-          + 2 * trailInverse * trailEased * spark.controlY
-          + trailEased * trailEased * fireworksState.centerY;
-        fireworksCtx.globalAlpha = alpha * .42;
-        fireworksCtx.drawImage(
-          sprite,
-          trailX - size * 1.7,
-          trailY - size * 1.7,
-          size * 3.4,
-          size * 3.4
-        );
-        fireworksCtx.globalAlpha = alpha;
-        fireworksCtx.drawImage(sprite, x - size * .5, y - size * .5, size, size);
-      }
-
-      const appear = smoothstep(.1, .65, elapsed);
-      const orbSprite = getOrbSprite();
-      if (elapsed < fireworksState.launchStart) {
-        const size = 74 * appear;
-        fireworksCtx.globalAlpha = appear;
-        fireworksCtx.drawImage(
-          orbSprite,
-          fireworksState.centerX - size * .5,
-          fireworksState.centerY - size * .5,
-          size,
-          size
-        );
-      } else {
-        const launch = (elapsed - fireworksState.launchStart) / fireworksState.launchDuration;
-        for (let trailIndex = 6; trailIndex >= 1; trailIndex -= 1) {
-          const trailProgress = launch - trailIndex * .028;
-          if (trailProgress < 0) continue;
-          const point = orbPosition(trailProgress);
-          const size = lerp(84, 40, clamp(trailProgress, 0, 1)) * (1 - trailIndex * .09);
-          fireworksCtx.globalAlpha = .2 * (1 - trailIndex / 8);
-          fireworksCtx.drawImage(orbSprite, point.x - size * .5, point.y - size * .5, size, size);
-        }
-        const point = orbPosition(launch);
-        const size = lerp(86, 42, clamp(launch, 0, 1));
-        fireworksCtx.globalAlpha = 1;
-        fireworksCtx.drawImage(orbSprite, point.x - size * .5, point.y - size * .5, size, size);
-      }
+      context.save();
+      context.globalCompositeOperation = "source-over";
+      drawWishPrelude(elapsed);
+      context.restore();
       if (elapsed >= fireworksState.launchStart) greetingMode.classList.add("is-light-launching");
-    } else {
+    } else if (!fireworksState.fireworksBegun) {
+      fireworksState.fireworksBegun = true;
+      // 光球在最高点化作第一朵烟花：清掉升空时的粗拖尾，让绽放从干净的夜空开始。
+      context.clearRect(0, 0, view.width, view.height);
       greetingMode.classList.remove("is-light-launching");
       greetingMode.classList.add("is-fireworks");
-      drawFireworkShots(elapsed - fireworksState.fireworksStart);
     }
-    fireworksCtx.restore();
+
+    for (const entry of fireworksState.shells) {
+      if (entry.fired) continue;
+      if (entry.hasRocket) {
+        if (!entry.launched && elapsed >= entry.launchAt) {
+          entry.launched = true;
+          spawnRocket(entry);
+        }
+      } else if (elapsed >= entry.burstAt) {
+        burstEntry(entry);
+      }
+    }
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    updateRockets();
+    updateFlashes(dt);
+    updateSparks(dt);
+    context.restore();
+
+    // 所有礼花弹都已绽放、火星也燃尽后，用几帧把残留的淡淡光雾擦净再收尾。
+    const allDone = fireworksState.rockets.length === 0
+      && fireworksState.sparks.length === 0
+      && fireworksState.flashes.length === 0
+      && fireworksState.shells.every(entry => entry.fired);
+    if (allDone) {
+      fireworksState.idleFrames += 1;
+      context.save();
+      context.globalCompositeOperation = "destination-out";
+      context.fillStyle = "rgba(0,0,0,.32)";
+      context.fillRect(0, 0, view.width, view.height);
+      context.restore();
+      if (fireworksState.idleFrames >= 10) {
+        context.clearRect(0, 0, view.width, view.height);
+        fireworksState.active = false;
+        fireworksState.frameId = 0;
+        return;
+      }
+    } else {
+      fireworksState.idleFrames = 0;
+    }
 
     if (elapsed >= fireworksState.endTime) {
-      fireworksCtx.clearRect(0, 0, view.width, view.height);
+      context.clearRect(0, 0, view.width, view.height);
       fireworksState.active = false;
+      fireworksState.frameId = 0;
       return;
     }
     fireworksState.frameId = requestAnimationFrame(drawWishSequenceFrame);
@@ -4196,35 +5250,35 @@
 
   function launchFinalFireworks(textRect) {
     const width = view.width;
+    const height = view.height;
     const small = width < 700;
-    const mainSize = small ? Math.max(width * 1.48, 560) : Math.min(width * 1.12, 1180);
-    getFireworkSprite(0);
-    getFireworkSprite(1);
-    getFireworkSprite(2);
+    startNightSky();
+    fitFireworksCanvas();
+    fireworksState.width = width;
+    fireworksState.height = height;
+    fireworksState.small = small;
+    fireworksState.density = reducedMotion ? .45 : small ? .68 : 1;
+    fireworksState.unit = clamp(Math.min(width * .30, height * .34), 96, 300);
+    fireworksState.widthScale = clamp(fireworksState.unit / 170, .82, 1.7);
     getSparkSprite(0);
     getSparkSprite(1);
     getSparkSprite(2);
     getOrbSprite();
-    const bursts = [
-      { x: .5, y: .31, size: mainSize, palette: 0, delay: 0, duration: 2.1, rotation: -8 },
-      { x: .15, y: .39, size: small ? width * 1.04 : width * .48, palette: 1, delay: .09, duration: 1.8, rotation: 12 },
-      { x: .84, y: .36, size: small ? width * 1.08 : width * .5, palette: 2, delay: .18, duration: 1.85, rotation: -14 },
-      { x: .64, y: .18, size: small ? width * .86 : width * .38, palette: 1, delay: .28, duration: 1.7, rotation: 9 },
-      { x: .31, y: .17, size: small ? width * .78 : width * .36, palette: 0, delay: .38, duration: 1.7, rotation: -11 },
-      { x: .08, y: .67, size: small ? width * .82 : width * .36, palette: 2, delay: .48, duration: 1.65, rotation: 17 },
-      { x: .91, y: .68, size: small ? width * .88 : width * .4, palette: 0, delay: .58, duration: 1.7, rotation: -16 },
-      { x: .5, y: .6, size: small ? width * .9 : width * .48, palette: 1, delay: .68, duration: 1.75, rotation: 6 },
-      { x: .24, y: .84, size: small ? width * .72 : width * .34, palette: 0, delay: .79, duration: 1.6, rotation: -9 },
-      { x: .77, y: .84, size: small ? width * .74 : width * .35, palette: 2, delay: .9, duration: 1.6, rotation: 13 }
-    ];
-    fireworksState.shots = reducedMotion ? bursts.slice(0, 4) : bursts;
     fireworksState.centerX = clamp(textRect.left + textRect.width * .5, width * .25, width * .75);
-    fireworksState.centerY = clamp(textRect.top + textRect.height * .5, view.height * .35, view.height * .62);
+    fireworksState.centerY = clamp(textRect.top + textRect.height * .5, height * .35, height * .62);
     fireworksState.apexX = width * .5;
-    fireworksState.apexY = view.height * .31;
+    fireworksState.apexY = height * .31;
     fireworksState.launchStart = reducedMotion ? .2 : .74;
     fireworksState.launchDuration = reducedMotion ? .24 : 1;
     fireworksState.fireworksStart = fireworksState.launchStart + fireworksState.launchDuration;
+    fireworksState.fireworksBegun = false;
+    fireworksState.launchCleared = false;
+    fireworksState.fadeDebt = 0;
+    fireworksState.idleFrames = 0;
+    fireworksState.rockets.length = 0;
+    fireworksState.sparks.length = 0;
+    fireworksState.flashes.length = 0;
+    fireworksState.shells = buildFireworkShow();
     fireworksState.particles.length = 0;
     const particleCount = small ? 62 : 82;
     for (let i = 0; i < particleCount; i += 1) {
@@ -4243,21 +5297,32 @@
       });
     }
     fireworksState.startTime = performance.now();
-    fireworksState.endTime = fireworksState.fireworksStart
-      + Math.max(...fireworksState.shots.map(shot => shot.delay + shot.duration)) + .05;
+    fireworksState.prevTime = fireworksState.startTime;
+    fireworksState.elapsed = 0;
     fireworksState.active = true;
-    fireworksCanvas.dataset.burstCount = String(fireworksState.shots.length);
+    fireworksCanvas.dataset.burstCount = String(fireworksState.shells.length);
     cancelAnimationFrame(fireworksState.frameId);
+    fireworksCtx.clearRect(0, 0, width, height);
     fireworksState.frameId = requestAnimationFrame(drawWishSequenceFrame);
   }
 
   function clearFireworks() {
     cancelAnimationFrame(fireworksState.frameId);
-    fireworksState.shots.length = 0;
-    fireworksState.particles.length = 0;
+    fireworksState.frameId = 0;
     fireworksState.active = false;
+    fireworksState.fireworksBegun = false;
+    fireworksState.launchCleared = false;
+    fireworksState.fadeDebt = 0;
+    fireworksState.idleFrames = 0;
+    fireworksState.rockets.length = 0;
+    fireworksState.sparks.length = 0;
+    fireworksState.flashes.length = 0;
+    fireworksState.shells.length = 0;
+    fireworksState.particles.length = 0;
+    stopNightSky();
     delete fireworksCanvas.dataset.burstCount;
     fireworksCtx.clearRect(0, 0, view.width, view.height);
+    greetingMode.classList.remove("is-light-launching");
   }
 
   let previousTime = performance.now();
@@ -4307,6 +5372,7 @@
     fitCanvas(starCanvas, starCtx);
     fitCanvas(treeCanvas, treeCtx);
     fitFireworksCanvas();
+    fitNightSkyCanvas();
     buildDistantSnow();
     buildWorldObjects();
     buildGiftTray();
