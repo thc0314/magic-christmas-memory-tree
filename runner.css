@@ -1386,3 +1386,366 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+
+/* —————— 圣诞寻踪 · 七站改版（暂停 / 谜题控件 / 剧情与失败结局） —————— */
+.sleuth-top { grid-template-columns: 88px 1fr 70px; }
+.sleuth-top-left { display: flex; align-items: center; gap: 5px; pointer-events: none; }
+.sleuth-top-left .sleuth-exit { pointer-events: auto; }
+.sleuth-exit svg { width: 15px; height: 15px; display: block; fill: currentColor; }
+.sleuth-pause-btn { font-size: 0; }
+.sleuth-mode[data-mode="intro"] .sleuth-top-left,
+.sleuth-mode[data-mode="transition"] .sleuth-top-left .sleuth-pause-btn { pointer-events: none; }
+.sleuth-mode[data-mode="intro"] .sleuth-pause-btn,
+.sleuth-mode[data-mode="transition"] .sleuth-pause-btn,
+.sleuth-mode[data-mode="story"] .sleuth-pause-btn,
+.sleuth-mode[data-mode="fail"] .sleuth-pause-btn,
+.sleuth-mode[data-mode="ending"] .sleuth-pause-btn,
+.sleuth-mode[data-mode="paused"] .sleuth-pause-btn { opacity: .35; pointer-events: none; }
+.sleuth-card-steps { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sleuth-card-steps span { font-size: 9px; }
+
+.sleuth-mode[data-mode="story"] .sleuth-panel,
+.sleuth-mode[data-mode="story"] .sleuth-hotspots,
+.sleuth-mode[data-mode="fail"] .sleuth-panel,
+.sleuth-mode[data-mode="fail"] .sleuth-hotspots,
+.sleuth-mode[data-mode="ending"] .sleuth-panel,
+.sleuth-mode[data-mode="ending"] .sleuth-hotspots,
+.sleuth-mode[data-mode="paused"] .sleuth-panel,
+.sleuth-mode[data-mode="paused"] .sleuth-hotspots { opacity: 0; pointer-events: none; }
+.sleuth-mode[data-mode="story"] .sleuth-toast,
+.sleuth-mode[data-mode="fail"] .sleuth-toast,
+.sleuth-mode[data-mode="ending"] .sleuth-toast,
+.sleuth-mode[data-mode="paused"] .sleuth-toast { opacity: 0 !important; }
+
+.sleuth-q-note {
+  margin: -4px 0 10px;
+  color: #ffd98a;
+  font-size: 10.5px;
+  line-height: 1.55;
+  letter-spacing: .03em;
+}
+.sleuth-q-note:empty { display: none; }
+
+/* 伪装空礼物盒陷阱：不是金色圆环，而是躺倒的空礼盒 */
+.sleuth-trap {
+  position: absolute;
+  width: 46px; height: 42px;
+  margin: 0; padding: 0;
+  transform: translate(-50%, -50%) rotate(-24deg);
+  display: grid; place-items: center;
+  border-radius: 9px;
+  border: 1.5px dashed rgba(255, 214, 170, .55);
+  background: radial-gradient(circle at 40% 30%, rgba(120, 84, 96, .65), rgba(22, 16, 40, .72));
+  color: #ffd2c2;
+  font-size: 17px;
+  cursor: pointer;
+  pointer-events: auto;
+  backdrop-filter: blur(3px);
+  box-shadow: 0 6px 14px rgba(2, 8, 24, .42);
+  transition: transform .16s ease, filter .2s ease;
+  touch-action: manipulation;
+  animation: sleuthTrapFloat 2.4s ease-in-out infinite;
+}
+.sleuth-trap::before {
+  content: "";
+  position: absolute; inset: 6px 7px auto;
+  height: 5px; border-radius: 3px;
+  background: rgba(255, 210, 170, .3);
+}
+.sleuth-trap:hover { transform: translate(-50%, -50%) rotate(-16deg) scale(1.08); }
+.sleuth-trap:active { transform: translate(-50%, -50%) rotate(-16deg) scale(.94); }
+@keyframes sleuthTrapFloat {
+  0%, 100% { margin-top: 0; }
+  50% { margin-top: -4px; }
+}
+
+/* 排序谜题（彩灯 / 徽记 / 记忆碎片） */
+.sleuth-seq { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.sleuth-seq-items { display: flex; justify-content: center; align-items: stretch; gap: 7px; flex-wrap: wrap; }
+.sleuth-seq-item {
+  flex: 1 1 0; min-width: 62px; max-width: 128px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 4px 7px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(255, 255, 255, .18);
+  background: rgba(255, 255, 255, .07);
+  color: #f3f8ff;
+  cursor: pointer;
+  transition: transform .15s ease, background .2s ease, border-color .2s ease, opacity .2s ease, box-shadow .2s ease;
+  touch-action: manipulation;
+}
+.sleuth-seq-item i {
+  font-style: normal;
+  font-size: 20px; line-height: 1.1;
+  width: 34px; height: 34px; display: grid; place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 32%, rgba(255, 255, 255, .22), rgba(255, 255, 255, .04));
+  border: 1px solid rgba(255, 255, 255, .22);
+}
+.sleuth-seq-item b { font-size: clamp(10px, 2.9vw, 12.5px); font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+.sleuth-seq-item small { color: #a9c0dd; font-size: 8.5px; line-height: 1.25; }
+.sleuth-seq-item.is-lit {
+  background: linear-gradient(180deg, rgba(255, 224, 138, .95), rgba(226, 152, 48, .92));
+  border-color: #fff3cf;
+  color: #44240a;
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 8px 20px rgba(255, 170, 60, .38), 0 0 0 3px rgba(255, 224, 150, .22);
+}
+.sleuth-seq-item.is-lit i { background: rgba(255, 255, 255, .5); border-color: rgba(120, 60, 10, .3); }
+.sleuth-seq-item.is-lit small { color: rgba(68, 36, 10, .75); }
+.sleuth-seq-item.is-dim { opacity: .55; pointer-events: none; }
+.sleuth-seq-item:hover, .sleuth-seq-item:focus-visible { border-color: rgba(255, 224, 150, .8); background: rgba(255, 224, 150, .13); }
+.sleuth-seq-item.is-lit:hover { background: linear-gradient(180deg, #ffe9a6, #eda53c); }
+.sleuth-seq-item.is-wrong { animation: sleuthShake .42s ease; border-color: rgba(255, 130, 120, .85); background: rgba(229, 72, 77, .26); }
+.sleuth-seq-slots { display: flex; justify-content: center; gap: 6px; min-height: 22px; }
+.sleuth-seq-slot {
+  min-width: 44px; padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 224, 150, .42);
+  color: #ffe4a6;
+  font-size: 9.5px; line-height: 1.5; letter-spacing: .03em;
+  text-align: center;
+  background: rgba(255, 224, 150, .06);
+}
+.sleuth-seq-slot.is-filled { border-style: solid; border-color: rgba(160, 240, 205, .6); background: rgba(111, 224, 174, .16); color: #d9fff0; }
+
+/* 密码键盘 */
+.sleuth-keypad { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.sleuth-keypad-slots { display: flex; gap: 8px; }
+.sleuth-keypad-slot {
+  width: 38px; height: 44px;
+  display: grid; place-items: center;
+  border-radius: 11px;
+  border: 1.5px solid rgba(255, 224, 150, .5);
+  background: rgba(6, 18, 44, .78);
+  color: #ffe8b5;
+  font-family: Georgia, serif;
+  font-size: 22px; font-weight: 700; line-height: 1;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .45);
+}
+.sleuth-keypad-slot.is-filled { border-color: rgba(160, 240, 205, .7); background: rgba(24, 72, 60, .78); color: #eafff6; }
+.sleuth-keypad-slot.is-cursor { box-shadow: inset 0 2px 8px rgba(0, 0, 0, .45), 0 0 0 2px rgba(255, 224, 150, .36); }
+.sleuth-keypad-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; width: min(100%, 300px); }
+.sleuth-key {
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(255, 255, 255, .08);
+  color: #f6f9ff;
+  font-family: Georgia, serif;
+  font-size: 16px; font-weight: 700;
+  cursor: pointer;
+  transition: transform .12s ease, background .2s ease, border-color .2s ease;
+  touch-action: manipulation;
+}
+.sleuth-key:hover, .sleuth-key:focus-visible { border-color: rgba(255, 224, 150, .8); background: rgba(255, 224, 150, .16); }
+.sleuth-key:active { transform: scale(.93); }
+.sleuth-key.is-wide { grid-column: span 2; font-family: var(--sans); font-size: 11px; letter-spacing: .06em; }
+.sleuth-key.is-ok { background: linear-gradient(180deg, #ffd970, #e9a238); border-color: #fff3cf; color: #46240a; }
+.sleuth-key.is-ok:hover { background: linear-gradient(180deg, #ffe188, #f3ad42); }
+.sleuth-keypad.is-shaking { animation: sleuthShake .4s ease; }
+
+/* 单按钮行动（点亮星灯） */
+.sleuth-action {
+  width: min(100%, 300px);
+  margin: 0 auto;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 18px;
+  border-radius: 15px;
+  border: 1.5px solid rgba(255, 255, 255, .45);
+  background: linear-gradient(180deg, #ffd970 0%, #f2ad3a 55%, #dd8d22 100%);
+  color: #4a2507;
+  font-family: var(--serif);
+  font-size: clamp(14px, 4vw, 17px); font-weight: 700; letter-spacing: .1em;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(180, 100, 10, .4), inset 0 1px rgba(255, 255, 255, .65);
+  transition: transform .15s ease, filter .2s ease;
+  touch-action: manipulation;
+}
+.sleuth-action:hover, .sleuth-action:focus-visible { filter: brightness(1.06); transform: translateY(-2px); }
+.sleuth-action:active { transform: scale(.97); }
+
+/* 剧情 / 失败结局 / 最终结局 字幕卡 */
+.sleuth-story {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px max(20px, env(safe-area-inset-bottom));
+  background: radial-gradient(84% 66% at 50% 44%, rgba(4, 14, 36, .48), rgba(3, 10, 28, .86));
+  backdrop-filter: blur(3.5px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .4s ease, visibility 0s linear .4s;
+}
+.sleuth-story.is-visible { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: .05s, 0s; }
+.sleuth-story-card {
+  position: relative;
+  width: min(92vw, 480px);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: clamp(20px, 3.4vh, 30px) clamp(18px, 4.4vw, 32px) clamp(18px, 3vh, 26px);
+  border-radius: 24px;
+  border: 1.5px solid rgba(255, 224, 160, .46);
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(56, 80, 134, .96), rgba(15, 30, 68, .97) 58%, rgba(7, 16, 42, .98));
+  box-shadow: 0 28px 70px rgba(0, 6, 22, .66), inset 0 1px rgba(255, 255, 255, .16), 0 0 0 5px rgba(255, 220, 150, .06);
+  text-align: center;
+  animation: sleuthCardIn .46s cubic-bezier(.2, 1.1, .3, 1) both;
+}
+.sleuth-story-card::before {
+  content: "";
+  position: absolute;
+  left: 9%; right: 9%; top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 224, 160, .9), transparent);
+}
+.sleuth-story-kicker {
+  margin: 0 0 6px;
+  color: #ffd98a;
+  font-family: Georgia, serif;
+  font-size: 9px;
+  letter-spacing: .28em;
+}
+.sleuth-story-card h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(23px, 6vw, 34px);
+  font-weight: 600;
+  letter-spacing: .1em;
+  color: #fff1cc;
+  text-shadow: 0 3px 18px rgba(255, 170, 80, .28);
+  line-height: 1.3;
+}
+.sleuth-story-lines { margin: 12px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.sleuth-story-lines p {
+  margin: 0;
+  color: #d5e3f6;
+  font-size: 12.5px;
+  line-height: 1.8;
+  letter-spacing: .02em;
+  text-align: left;
+}
+.sleuth-story-lines p.is-quote {
+  margin-top: 2px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 224, 150, .4);
+  background: rgba(255, 224, 150, .09);
+  color: #ffe9b8;
+  font-family: var(--serif);
+  font-size: 13px;
+  line-height: 1.75;
+  text-align: center;
+}
+.sleuth-story-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.sleuth-story-actions .run-primary { height: 46px; font-size: 16px; }
+.sleuth-story-actions [hidden] { display: none !important; }
+.sleuth-story[data-tone="fail"] .sleuth-story-card {
+  border-color: rgba(255, 150, 140, .5);
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(104, 40, 54, .96), rgba(36, 16, 38, .97) 58%, rgba(14, 8, 26, .98));
+  box-shadow: 0 28px 70px rgba(8, 0, 14, .7), inset 0 1px rgba(255, 255, 255, .14), 0 0 0 5px rgba(255, 110, 100, .07);
+}
+.sleuth-story[data-tone="fail"] .sleuth-story-card::before { background: linear-gradient(90deg, transparent, rgba(255, 150, 130, .9), transparent); }
+.sleuth-story[data-tone="fail"] .sleuth-story-kicker { color: #ff9f92; }
+.sleuth-story[data-tone="fail"] h2 { color: #ffd9d2; text-shadow: 0 3px 20px rgba(255, 90, 80, .4); }
+.sleuth-story[data-tone="fail"] .run-primary { background: linear-gradient(180deg, #ff9a8c 0%, #e2564e 55%, #b83434 100%); border-color: rgba(255, 255, 255, .4); color: #fff6f1; box-shadow: 0 10px 24px rgba(160, 30, 30, .45), inset 0 1px rgba(255, 255, 255, .5); }
+.sleuth-story[data-tone="twist"] .sleuth-story-card {
+  border-color: rgba(190, 150, 255, .55);
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(64, 38, 118, .96), rgba(22, 14, 58, .97) 58%, rgba(8, 8, 30, .98));
+}
+.sleuth-story[data-tone="twist"] .sleuth-story-kicker { color: #cbb2ff; }
+.sleuth-story[data-tone="twist"] h2 { color: #efe4ff; }
+.sleuth-story[data-tone="surface"] .sleuth-story-card {
+  border-color: rgba(255, 232, 160, .6);
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(96, 80, 44, .95), rgba(28, 26, 40, .97) 58%, rgba(10, 10, 26, .98));
+}
+.sleuth-story[data-tone="final"] .sleuth-story-card {
+  border-color: rgba(255, 232, 170, .72);
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(44, 104, 104, .96), rgba(14, 40, 60, .97) 56%, rgba(8, 18, 40, .98));
+  box-shadow: 0 28px 70px rgba(0, 6, 22, .66), inset 0 1px rgba(255, 255, 255, .2), 0 0 0 5px rgba(255, 224, 150, .1), 0 0 60px rgba(255, 210, 130, .18);
+}
+.sleuth-story[data-tone="final"] .sleuth-story-kicker { color: #ffe4a0; }
+.sleuth-story[data-tone="final"] h2 { font-size: clamp(26px, 6.6vw, 38px); color: #fff3d4; }
+
+@media (max-width: 700px) {
+  .sleuth-top { grid-template-columns: 78px 1fr 58px; gap: 4px; }
+  .sleuth-top-left { gap: 4px; }
+  .sleuth-exit { width: 34px; height: 34px; }
+  .sleuth-card-steps { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .sleuth-card-steps span { font-size: 8.5px; }
+  .sleuth-seq-items { gap: 5px; }
+  .sleuth-seq-item { min-width: 56px; padding: 7px 3px 6px; }
+  .sleuth-seq-item i { width: 30px; height: 30px; font-size: 17px; }
+  .sleuth-keypad-slot { width: 34px; height: 40px; font-size: 20px; }
+  .sleuth-key { height: 34px; font-size: 15px; }
+  .sleuth-story-lines p { font-size: 12px; line-height: 1.75; }
+}
+@media (max-height: 700px) {
+  .sleuth-story { padding-top: 12px; padding-bottom: 12px; }
+  .sleuth-story-card { padding: 15px 18px 14px; border-radius: 20px; }
+  .sleuth-story-lines { margin-top: 8px; gap: 5px; }
+  .sleuth-story-lines p { font-size: 11.5px; line-height: 1.62; }
+  .sleuth-story-actions { margin-top: 10px; gap: 6px; }
+  .sleuth-story-actions .run-primary { height: 42px; font-size: 15px; }
+  .sleuth-seq-slots { min-height: 18px; }
+  .sleuth-keypad-grid { gap: 4px; }
+  .sleuth-key { height: 31px; }
+}
+
+/* 七站进度点：保证 7 个圆点全部放得下不溢出 */
+.sleuth-steps { gap: 4px; }
+.sleuth-steps i { width: 6px; height: 6px; }
+@media (max-width: 700px) {
+  .sleuth-steps { gap: 3px; }
+  .sleuth-steps i { width: 5px; height: 5px; }
+  .sleuth-steps i.is-active { transform: scale(1.3); }
+}
+
+/* 修正：打开抽屉按钮跨 3 列、不换行 */
+.sleuth-key.is-wide { grid-column: span 2; font-family: var(--sans); font-size: 11.5px; letter-spacing: .06em; white-space: nowrap; }
+.sleuth-key.is-ok { grid-column: span 3; font-family: var(--sans); font-size: 12.5px; letter-spacing: .06em; white-space: nowrap; }
+@media (max-width: 700px) {
+  .sleuth-key.is-wide { font-size: 11px; }
+  .sleuth-key.is-ok { font-size: 12px; }
+}
+/* 剧情 / 表层 / 反转 / 结局字幕卡：降低遮罩，让背后的场景仍清晰可见 */
+.sleuth-story[data-tone="story"],
+.sleuth-story[data-tone="surface"],
+.sleuth-story[data-tone="twist"],
+.sleuth-story[data-tone="final"] {
+  background: radial-gradient(86% 70% at 50% 44%, rgba(4, 14, 36, .26), rgba(3, 10, 28, .68));
+  backdrop-filter: blur(1.2px);
+}
+.sleuth-story[data-tone="surface"] .sleuth-story-card,
+.sleuth-story[data-tone="twist"] .sleuth-story-card,
+.sleuth-story[data-tone="story"] .sleuth-story-card,
+.sleuth-story[data-tone="final"] .sleuth-story-card {
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(44, 58, 104, .88), rgba(15, 28, 62, .9) 58%, rgba(7, 16, 42, .92));
+}
+.sleuth-story[data-tone="surface"] .sleuth-story-card {
+  background: radial-gradient(120% 70% at 50% 0%, rgba(96, 80, 44, .88), rgba(28, 26, 40, .9) 58%, rgba(10, 10, 26, .92));
+}
+.sleuth-story[data-tone="twist"] .sleuth-story-card {
+  background: radial-gradient(120% 70% at 50% 0%, rgba(64, 38, 118, .88), rgba(22, 14, 58, .9) 58%, rgba(8, 8, 30, .93));
+}
+.sleuth-story[data-tone="final"] .sleuth-story-card {
+  background: radial-gradient(120% 70% at 50% 0%, rgba(36, 92, 96, .88), rgba(14, 38, 58, .9) 56%, rgba(8, 18, 40, .93));
+}
+
+/* 「打开抽屉」主按钮字号再大一点，与左侧「清除」形成主次 */
+.sleuth-key.is-ok { font-size: 14px; font-weight: 700; letter-spacing: .08em; }
+.sleuth-key.is-wide { font-size: 12px; }
+@media (max-width: 700px) {
+  .sleuth-key.is-ok { font-size: 13.5px; }
+  .sleuth-key.is-wide { font-size: 11.5px; }
+}

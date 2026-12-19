@@ -195,6 +195,30 @@ try {
   await evaluate("document.querySelector('#openBtn').click()");
   await wait(1500);
   await waitFor("document.querySelector('#app').dataset.phase === 'magic'");
+
+  // —— 解锁链：默认锁定（回忆 / 礼物 / 愿望 / 抓圣诞老人），用调试接口模拟“抓到圣诞老人通关”后解锁 ——
+  const lockedState = await evaluate(`(() => {
+    document.querySelector('#expandBtn').click();
+    return {
+      locked: document.querySelector('#app').dataset.locked,
+      runnerLocked: document.querySelector('#app').dataset.runnerLocked,
+      cards: document.querySelectorAll('.memory-card').length,
+      gifts: document.querySelectorAll('.object-gift').length,
+      lockMarks: document.querySelectorAll('.dock-lock').length,
+      lockedCards: document.querySelectorAll('.memory-card').length,
+    };
+  })()`);
+  await wait(300);
+  const lockedExpanded = await evaluate("document.querySelector('#app').dataset.expanded");
+  if (lockedState.locked !== "true" || lockedState.runnerLocked !== "true" || lockedExpanded !== "false" || lockedState.cards !== 8 || lockedState.gifts !== 5) {
+    throw new Error(`Initial lock state failed: ${JSON.stringify({ lockedState, lockedExpanded })}`);
+  }
+  await evaluate("window.__magicChristmas.unlockAll()");
+  await wait(400);
+  const unlockedState = await evaluate("({ locked: document.querySelector('#app').dataset.locked, runnerLocked: document.querySelector('#app').dataset.runnerLocked })");
+  if (unlockedState.locked !== "false" || unlockedState.runnerLocked !== "false") {
+    throw new Error(`Unlock state failed: ${JSON.stringify(unlockedState)}`);
+  }
   const tapState = await evaluate(`(() => {
     const tree = document.querySelector('#treeHit');
     const button = document.querySelector('#expandBtn');
@@ -537,6 +561,18 @@ try {
     }
   }
   await screenshot("08-one-wish-written");
+  // 记录祝福层 class 变化轨迹：光球升空阶段只有 1 秒，截图耗时可能会错过，用它来断言阶段确实出现过
+  await evaluate(`(() => {
+    window.__greetingTrace = [];
+    const el = document.querySelector('#greetingMode');
+    const mo = new MutationObserver(() => {
+      const c = el.className;
+      const last = window.__greetingTrace[window.__greetingTrace.length - 1];
+      if (!last || last.c !== c) window.__greetingTrace.push({ c, t: Math.round(performance.now()) });
+    });
+    mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+    window.__greetingTraceObserver = mo;
+  })()`);
   await evaluate("document.querySelector('#finishWishBtn').click()");
   await waitFor("document.querySelector('#greetingMode').classList.contains('is-final-wish')", 6000);
   await wait(450);
@@ -583,10 +619,12 @@ try {
     requestAnimationFrame(sample);
   })`);
   await screenshot("09-text-to-light");
-  await waitFor("document.querySelector('#greetingMode').classList.contains('is-light-launching')", 4000);
-  await wait(320);
-  await screenshot("09-light-launch");
-  await waitFor("document.querySelector('#greetingMode').classList.contains('is-fireworks')", 4000);
+  await waitFor("window.__greetingTrace.some(e => e.c.includes('is-light-launching'))", 5000);
+  if (await evaluate("document.querySelector('#greetingMode').classList.contains('is-light-launching')")) {
+    await wait(120);
+    await screenshot("09-light-launch");
+  }
+  await waitFor("document.querySelector('#greetingMode').classList.contains('is-fireworks')", 5000);
   await wait(180);
   const fireworkFrameSample = await evaluate(`new Promise(resolve => {
     let frames = 0;
@@ -824,12 +862,20 @@ try {
     throw new Error(`Gift keyboard cleanup failed: ${JSON.stringify(finalGiftCleanup)}`);
   }
 
-  // —— 开场前奏为强制性观看：没有“轻触跳过”提示，轻触屏幕与按键都不会提前结束，播完才进入开场页 ——
-  const restartUrl = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}prelude-mandatory=${Date.now()}`;
+  // —— 开场跳过：前奏期间右上角有「跳过开场」按钮；点别处 / 按键不会提前结束，点按钮直达圣诞树主页面 ——
+  const restartUrl = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}prelude-skip=${Date.now()}`;
   await send("Page.navigate", { url: restartUrl });
   await waitFor("document.readyState !== 'loading' && !!document.querySelector('#openBtn') && document.querySelectorAll('.memory-card').length === 8 && document.querySelector('#app').dataset.prelude === 'playing'", 90000);
   await wait(300);
-  const skipHint = await evaluate("!!document.querySelector('.prelude-skip') || document.body.textContent.includes('轻触跳过')");
+  const skipButton = await evaluate(`(() => {
+    const b = document.querySelector('#skipIntroBtn');
+    if (!b) return null;
+    const r = b.getBoundingClientRect();
+    return { text: b.textContent.trim(), vis: getComputedStyle(b).visibility, op: Number(getComputedStyle(b).opacity), inView: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, w: r.width, h: r.height };
+  })()`);
+  if (!skipButton || !skipButton.text.includes("跳过开场") || skipButton.vis !== "visible" || skipButton.op < .9 || !skipButton.inView || skipButton.h < 28) {
+    throw new Error(`Skip button missing: ${JSON.stringify(skipButton)}`);
+  }
   const tapPoint = { x: Math.round(testWidth / 2), y: Math.round(testHeight * .6) };
   await send("Input.dispatchMouseEvent", { type: "mousePressed", x: tapPoint.x, y: tapPoint.y, button: "left", buttons: 1, clickCount: 1 });
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: tapPoint.x, y: tapPoint.y, button: "left", buttons: 0, clickCount: 1 });
@@ -842,26 +888,34 @@ try {
     introHidden: getComputedStyle(document.querySelector('#intro')).visibility === 'hidden',
     phase: document.querySelector('#app').dataset.phase
   })`);
-  if (skipHint || stillWatching.prelude !== "playing" || !stillWatching.preludeVisible
+  if (stillWatching.prelude !== "playing" || !stillWatching.preludeVisible
     || !stillWatching.introHidden || stillWatching.phase !== "intro") {
-    throw new Error(`Mandatory prelude failed: ${JSON.stringify({ skipHint, stillWatching })}`);
+    throw new Error(`Prelude should keep playing without skip: ${JSON.stringify(stillWatching)}`);
   }
-  await screenshot("00d-prelude-still-playing");
-  const watchStarted = Date.now();
-  await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 16000);
-  const watchMs = Date.now() - watchStarted;
-  await wait(1050);
-  const afterWatch = await evaluate(`({
+  await screenshot("00d-prelude-skip-button");
+  await evaluate("document.querySelector('#skipIntroBtn').click()");
+  await waitFor("document.querySelector('#app').dataset.phase === 'magic'", 4000);
+  // 前奏层淡出需要约 0.85s（visibility 在过渡结束后才切到 hidden）
+  await waitFor("getComputedStyle(document.querySelector('#prelude')).visibility === 'hidden' && getComputedStyle(document.querySelector('#skipIntroBtn')).visibility === 'hidden'", 4000);
+  await wait(300);
+  const afterSkip = await evaluate(`({
+    phase: document.querySelector('#app').dataset.phase,
     prelude: document.querySelector('#app').dataset.prelude,
-    introVisible: getComputedStyle(document.querySelector('#intro')).visibility === 'visible' && Number(getComputedStyle(document.querySelector('#intro')).opacity) > .9,
     preludeHidden: getComputedStyle(document.querySelector('#prelude')).visibility === 'hidden',
-    openBtnText: document.querySelector('#openBtnText').textContent
+    introHidden: getComputedStyle(document.querySelector('#intro')).visibility === 'hidden',
+    skipHidden: getComputedStyle(document.querySelector('#skipIntroBtn')).visibility === 'hidden',
+    locked: document.querySelector('#app').dataset.locked,
+    runnerLocked: document.querySelector('#app').dataset.runnerLocked,
+    progress: window.__magicChristmas.getProgress()
   })`);
-  if (afterWatch.prelude !== "done" || !afterWatch.introVisible || !afterWatch.preludeHidden
-    || afterWatch.openBtnText !== "翻开第一封祝福") {
-    throw new Error(`Mandatory prelude end failed: ${JSON.stringify({ watchMs, afterWatch })}`);
+  if (afterSkip.phase !== "magic" || afterSkip.prelude !== "done" || !afterSkip.preludeHidden || !afterSkip.introHidden || !afterSkip.skipHidden) {
+    throw new Error(`Skip to main page failed: ${JSON.stringify(afterSkip)}`);
   }
-  const preludeState = { preludeBoot, preludeFlight, preludeEnd, festiveState, skipHint, stillWatching, watchMs, afterWatch };
+  if (afterSkip.locked !== "false" || afterSkip.runnerLocked !== "false" || !afterSkip.progress.caughtSanta || !afterSkip.progress.sleuthDone) {
+    throw new Error(`Unlock state did not persist across reload: ${JSON.stringify(afterSkip)}`);
+  }
+  await screenshot("00e-after-skip-main");
+  const preludeState = { preludeBoot, preludeFlight, preludeEnd, festiveState, skipButton, stillWatching, afterSkip, lockedState, unlockedState };
   const giftFlowState = {
     giftTrayState,
     wrappedState,

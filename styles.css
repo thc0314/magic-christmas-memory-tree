@@ -2411,3 +2411,107 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   .intro, .magic-stage, .memory-modal, .about-sheet, .greeting-mode, .gift-mode, .gift-modal { transition-duration: .15s !important; }
   .santa-figure { transition-duration: .15s !important; }
 }
+
+
+/* —————— 开场跳过按钮（前奏与开场页期间显示，直达圣诞树主页面） —————— */
+.skip-intro {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: clamp(12px, 2.4vw, 22px);
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px 8px 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 236, 196, .46);
+  background: rgba(4, 22, 24, .62);
+  color: #ffeccb;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(0, 8, 10, .38), inset 0 1px rgba(255, 255, 255, .18);
+  transition: transform .16s ease, background .2s ease, opacity .3s ease, visibility 0s linear 0s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.skip-intro i { font-style: normal; font-size: 17px; line-height: 1; margin-top: -2px; color: #ffd98a; }
+.skip-intro:hover { background: rgba(12, 48, 42, .82); transform: translateY(-1px); }
+.skip-intro:active { transform: scale(.95); }
+#app[data-phase="magic"] .skip-intro {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .3s ease, visibility 0s linear .3s;
+}
+
+/* —————— 未解锁状态（抓住圣诞老人之前） —————— */
+.dock-lock {
+  display: none;
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1;
+  margin-left: 1px;
+}
+#app[data-runner-locked="true"] .dock-lock { display: inline-block; }
+#app[data-runner-locked="true"] .dock-button.runner { filter: saturate(.4) brightness(.82); }
+#app[data-runner-locked="true"] .dock-button.runner::after { display: none; }
+#app[data-runner-locked="true"] .dock-button.runner .dock-icon { opacity: .7; }
+#app[data-unlocked-flash="true"] .dock-button.runner { animation: dockUnlockGlow 1.1s ease-in-out 3; }
+@keyframes dockUnlockGlow {
+  0%, 100% { box-shadow: inset 0 1px rgba(255, 255, 255, .32), 0 4px 14px rgba(200, 50, 50, .35); }
+  50% { box-shadow: inset 0 1px rgba(255, 255, 255, .5), 0 0 0 5px rgba(255, 224, 138, .45), 0 6px 22px rgba(255, 190, 90, .65); filter: brightness(1.12); }
+}
+#app[data-locked="true"] #expandBtn,
+#app[data-locked="true"] #giftBtn,
+#app[data-locked="true"] #wishBtn { filter: saturate(.42) brightness(.84); }
+#app[data-locked="true"] #expandBtn::after,
+#app[data-locked="true"] #giftBtn::after,
+#app[data-locked="true"] #wishBtn::after {
+  content: "🔒";
+  font-size: 9px;
+  line-height: 1;
+  margin-left: 1px;
+}
+#app[data-locked="true"] #giftBadge { display: none; }
+#app[data-locked="true"] .memory-card { filter: grayscale(.74) brightness(.8); }
+#app[data-locked="true"] .memory-card::after {
+  content: "🔒";
+  position: absolute;
+  right: -8px;
+  top: -9px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: rgba(5, 26, 24, .94);
+  border: 1px solid rgba(255, 224, 150, .78);
+  font-size: 10px;
+  line-height: 1;
+  box-shadow: 0 3px 8px rgba(0, 10, 8, .5);
+}
+#app[data-locked="true"] .memory-card .memory-card-title { opacity: .55; }
+#app[data-locked="true"] .object-gift { filter: grayscale(.82) brightness(.72); }
+#app[data-locked="true"] .object-gift:not(.is-opened) .gift-box { animation: none; }
+#app[data-locked="true"] .object-gift::after {
+  content: "🔒";
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(5, 26, 24, .92);
+  border: 1px solid rgba(255, 224, 150, .7);
+  font-size: 9px;
+  line-height: 1.35;
+}
+#app[data-locked="true"] .object-gift:hover .gift-box { filter: none; }
+
+/* 未解锁时手势提示一并变淡，避免误导 */
+#app[data-locked="true"] .gesture-guide { opacity: .38; }
+#app[data-locked="true"] .mode-panel { opacity: .78; }

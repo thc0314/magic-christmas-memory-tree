@@ -86,6 +86,9 @@
   const runnerMode = $("#runnerMode");
   const sleuthBtn = $("#sleuthBtn");
   const sleuthMode = $("#sleuthMode");
+  const skipIntroBtn = $("#skipIntroBtn");
+  const treeHitLabel = $("#treeHitLabel");
+  const memoryCountIcon = $(".memory-count > span");
   const introMessages = [
     "愿幸运都为你而来",
     "第一封祝福，愿你快乐一生",
@@ -255,6 +258,113 @@
     sleuthOpen: false,
     runner: null
   };
+
+  // ————— 进度存档（自动保存：寻踪进度、解锁状态、跑酷检查点） —————
+  // 解锁链：通关「圣诞寻踪」→ 解锁「抓圣诞老人」；跑酷里抓到圣诞老人 → 解锁回忆 / 礼物 / 愿望 / 树上的礼物与图片。
+  const SAVE_KEY = "magic-christmas-save-v1";
+  const emptyProgress = () => ({
+    v: 1,
+    sleuthDone: false,
+    caughtSanta: false,
+    sleuth: null,
+    runner: null,
+    savedAt: 0
+  });
+  function loadProgress() {
+    try {
+      const raw = window.localStorage.getItem(SAVE_KEY);
+      if (!raw) return emptyProgress();
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== "object") return emptyProgress();
+      return {
+        v: 1,
+        sleuthDone: !!data.sleuthDone,
+        caughtSanta: !!data.caughtSanta,
+        sleuth: data.sleuth && typeof data.sleuth === "object" ? data.sleuth : null,
+        runner: data.runner && typeof data.runner === "object" ? data.runner : null,
+        savedAt: Number(data.savedAt) || 0
+      };
+    } catch {
+      return emptyProgress();
+    }
+  }
+  const progress = loadProgress();
+  function writeProgress() {
+    progress.savedAt = Date.now();
+    try {
+      window.localStorage.setItem(SAVE_KEY, JSON.stringify(progress));
+    } catch { /* 隐私模式或存储不可用时忽略，游戏照常运行 */ }
+  }
+  const runnerUnlocked = () => !!progress.sleuthDone;
+  const memoriesUnlocked = () => !!progress.caughtSanta;
+
+  function applyProgressUi(flashUnlock = false) {
+    const runnerLocked = !runnerUnlocked();
+    const locked = !memoriesUnlocked();
+    app.dataset.runnerLocked = runnerLocked ? "true" : "false";
+    app.dataset.locked = locked ? "true" : "false";
+    runnerBtn.classList.toggle("is-locked", runnerLocked);
+    runnerBtn.setAttribute("aria-label", runnerLocked
+      ? "抓圣诞老人跑酷游戏（通关圣诞寻踪后解锁）"
+      : "抓住圣诞老人跑酷游戏");
+    if (treeHitLabel) {
+      treeHitLabel.innerHTML = locked
+        ? "<b aria-hidden=\"true\">🔒</b> 回忆未解锁 · 先抓住圣诞老人"
+        : "<b>✦</b> 轻触圣诞树 · 展开回忆";
+    }
+    if (memoryCountIcon) memoryCountIcon.textContent = locked ? "🔒" : "▣";
+    if (locked && state.target > 0) {
+      state.target = 0;
+      updateModeUI();
+    }
+    if (flashUnlock && !runnerLocked) {
+      app.dataset.unlockedFlash = "true";
+      window.setTimeout(() => { delete app.dataset.unlockedFlash; }, 3600);
+    }
+  }
+
+  const lastLockHintAt = { runner: 0, memories: 0 };
+  function promptLocked(kind) {
+    const now = performance.now();
+    const key = kind === "runner" ? "runner" : "memories";
+    if (now - lastLockHintAt[key] < 700) return;
+    lastLockHintAt[key] = now;
+    if (kind === "runner") {
+      showToast("「抓圣诞老人」还没解锁 · 先在「圣诞寻踪」里找到圣诞老人并通关", 3200);
+    } else {
+      showToast("回忆还没解锁 · 先在「抓圣诞老人」里追回圣诞老人", 3200);
+    }
+    tone(246.94, 0, .12, .022, "triangle");
+    tone(185, .08, .16, .02, "triangle");
+  }
+
+  // 供 runner.js 读写：寻踪自动存档 / 跑酷检查点 / 通关回调
+  const sleuthStore = {
+    load: () => progress.sleuth,
+    save: snapshot => { progress.sleuth = snapshot; writeProgress(); },
+    clear: () => { if (progress.sleuth) { progress.sleuth = null; writeProgress(); } }
+  };
+  const runnerStore = {
+    load: () => progress.runner,
+    save: checkpoint => { progress.runner = checkpoint; writeProgress(); },
+    clear: () => { if (progress.runner) { progress.runner = null; writeProgress(); } }
+  };
+
+  function markSleuthDone() {
+    progress.sleuthDone = true;
+    progress.sleuth = null;
+    writeProgress();
+    applyProgressUi(true);
+  }
+
+  function markSantaCaught() {
+    if (progress.caughtSanta) return;
+    progress.caughtSanta = true;
+    progress.runner = null;
+    writeProgress();
+    applyProgressUi(false);
+    if (state.phase === "magic") window.setTimeout(preloadMemories, 600);
+  }
 
   const view = {
     width: window.innerWidth,
@@ -904,6 +1014,13 @@
   }
 
   function setExpansionTarget(value, options = {}) {
+    // 未抓住圣诞老人之前，回忆星系保持上锁：树身与滑杆都不能展开。
+    if (value > .001 && !memoriesUnlocked()) {
+      state.target = 0;
+      updateModeUI();
+      promptLocked("memories");
+      return;
+    }
     state.target = clamp(value, 0, 1);
     updateModeUI();
     if (options.announce && state.target > .5 && state.phase === "magic") {
@@ -3643,15 +3760,40 @@
     app.dataset.phase = "magic";
     magicStage.setAttribute("aria-hidden", "false");
     intro.setAttribute("aria-hidden", "true");
+    applyProgressUi(false);
     updateModeUI();
     playChime("open");
     resumeMusic();
-    // 卡片本身是纯标题，不依赖照片；进入圣诞树后在后台按顺序预载原图，点开时更快。
-    window.setTimeout(preloadMemories, 1200);
+    // 卡片本身是纯标题，不依赖照片；解锁后在后台按顺序预载原图，点开时更快。
+    window.setTimeout(() => { if (memoriesUnlocked()) preloadMemories(); }, 1200);
     window.setTimeout(() => {
       treeHit.focus({ preventScroll: true });
-      showToast("轻触圣诞树，让回忆沿星轨展开", 3300);
+      if (memoriesUnlocked()) {
+        showToast("轻触圣诞树，让回忆沿星轨展开", 3300);
+      } else if (runnerUnlocked()) {
+        showToast("圣诞寻踪已完成 · 点「抓圣诞老人」把他追回来，解锁全部回忆", 3600);
+      } else {
+        showToast("圣诞老人藏起来了 · 先点「圣诞寻踪」出发寻找", 3600);
+      }
     }, 900);
+  }
+
+  // 开场跳过：前奏或开场页期间点击右上角「跳过开场」，直接进入圣诞树主页面。
+  function skipOpening() {
+    if (state.phase !== "intro") return;
+    if (state.preludeActive || app.dataset.prelude === "playing") {
+      state.preludeActive = false;
+      preludeState.active = false;
+      cancelAnimationFrame(preludeState.frameId);
+      preludeState.frameId = 0;
+      app.dataset.prelude = "done";
+      if (state.runner) state.runner.preload();
+    }
+    stopCoverShow();
+    pauseCoverConfetti();
+    state.introStep = introMessages.length - 1;
+    renderIntroStep(state.introStep);
+    openMagic();
   }
 
   // ————— 照片弹层 —————
@@ -3729,6 +3871,10 @@
   }
 
   function openMemory(index) {
+    if (!memoriesUnlocked()) {
+      promptLocked("memories");
+      return;
+    }
     memoryFocusBeforeModal = document.activeElement;
     state.modalOpen = true;
     renderMemory(index);
@@ -3872,6 +4018,10 @@
 
   function openGreeting() {
     if (state.greeting || state.runnerOpen || state.sleuthOpen) return;
+    if (!memoriesUnlocked()) {
+      promptLocked("memories");
+      return;
+    }
     state.wasExpandedBeforeGreeting = state.target > .5;
     state.greeting = true;
     app.dataset.greeting = "true";
@@ -4160,6 +4310,10 @@
 
   function openGiftMode() {
     if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen || state.runnerOpen || state.sleuthOpen) return false;
+    if (!memoriesUnlocked()) {
+      promptLocked("memories");
+      return false;
+    }
     state.giftOpen = true;
     app.dataset.gifts = "true";
     giftMode.setAttribute("aria-hidden", "false");
@@ -4336,6 +4490,10 @@
   function openRunner(options) {
     if (state.phase !== "magic" || state.runnerOpen || state.sleuthOpen || !state.runner) return;
     if (state.greeting || state.giftOpen || state.modalOpen || state.sheetOpen || state.wishComposerOpen) return;
+    if (!runnerUnlocked()) {
+      promptLocked("runner");
+      return;
+    }
     state.runnerOpen = true;
     app.dataset.runner = "true";
     runnerMode.setAttribute("aria-hidden", "false");
@@ -4363,9 +4521,30 @@
     positionWorldObjects(performance.now() / 1000);
     resumeSceneLoop();
     playChime("fold");
+    if (reason === "saved" || (reason === "quit" && progress.sleuth)) {
+      showToast("寻踪进度已自动保存 · 下次进入「圣诞寻踪」可以接着查", 3200);
+    }
     window.setTimeout(() => {
       if (state.phase === "magic" && !state.sleuthOpen && !state.runnerOpen) sleuthBtn.focus({ preventScroll: true });
     }, 140);
+  }
+
+  // 圣诞寻踪七站全部通关（最终结局读完）：回到主页面并解锁「抓圣诞老人」
+  function completeSleuth() {
+    if (state.sleuthOpen) {
+      state.sleuthOpen = false;
+      app.dataset.sleuth = "false";
+      sleuthMode.setAttribute("aria-hidden", "true");
+      if (state.runner) state.runner.closeSleuth();
+      positionWorldObjects(performance.now() / 1000);
+      resumeSceneLoop();
+    }
+    markSleuthDone();
+    playChime("open");
+    showToast("圣诞寻踪通关！「抓圣诞老人」已解锁 · 去把他追回来吧", 4400);
+    window.setTimeout(() => {
+      if (state.phase === "magic" && !state.sleuthOpen && !state.runnerOpen) runnerBtn.focus({ preventScroll: true });
+    }, 180);
   }
 
   // 推理游戏里找到圣诞老人、他撒腿逃跑：无缝切进跑酷，倒计时直接开追
@@ -4392,7 +4571,9 @@
     resumeSceneLoop();
     playChime("fold");
     if (reason === "finished") {
-      showToast("抓到圣诞老人啦！礼物全部追回 · 圣诞快乐", 3600);
+      showToast("抓到圣诞老人啦！回忆、礼物与愿望全部解锁 · 圣诞快乐", 4400);
+    } else if (progress.runner) {
+      showToast("跑酷进度已自动保存 · 下次进入「抓圣诞老人」可以继续追赶", 3200);
     }
     window.setTimeout(() => {
       if (state.phase === "magic" && !state.runnerOpen) runnerBtn.focus({ preventScroll: true });
@@ -4462,6 +4643,7 @@
   function bindEvents() {
     $("#openBtn").addEventListener("click", nextIntroStep);
     introBack.addEventListener("click", previousIntroStep);
+    if (skipIntroBtn) skipIntroBtn.addEventListener("click", skipOpening);
 
     treeHit.addEventListener("click", () => {
       if (state.phase !== "magic") return;
@@ -6780,15 +6962,37 @@
         resumeMusic,
         onClose: reason => closeRunner(reason),
         onSleuthClose: reason => closeSleuth(reason),
-        onSleuthChase: () => startRunnerFromSleuth(),
+        onSleuthComplete: () => completeSleuth(),
+        onRunnerCaught: () => markSantaCaught(),
+        sleuthStore,
+        runnerStore,
       });
     }
     bindEvents();
     updateMemoryCount();
+    applyProgressUi(false);
     updateModeUI();
     renderWish(0, false);
     resumeMusic();
     startPrelude();
+
+    // 自动化测试 / 调试用接口
+    window.__magicChristmas = {
+      saveKey: SAVE_KEY,
+      getProgress: () => JSON.parse(JSON.stringify(progress)),
+      skipIntro: () => skipOpening(),
+      unlockRunner() { progress.sleuthDone = true; writeProgress(); applyProgressUi(true); },
+      unlockAll() {
+        progress.sleuthDone = true; progress.caughtSanta = true; progress.sleuth = null; progress.runner = null;
+        writeProgress(); applyProgressUi(false);
+      },
+      resetProgress() {
+        progress.sleuthDone = false; progress.caughtSanta = false; progress.sleuth = null; progress.runner = null;
+        writeProgress(); applyProgressUi(false);
+      },
+      clearSleuthSave() { progress.sleuth = null; writeProgress(); },
+      clearRunnerSave() { progress.runner = null; writeProgress(); },
+    };
   }
 
   init();

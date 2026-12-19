@@ -144,6 +144,8 @@ try {
     await wait(180);
   }
   await waitFor("document.querySelector('#app').dataset.phase === 'magic'", 6000);
+  // 抓圣诞老人默认上锁，通关圣诞寻踪才解锁（这里用调试接口直接解锁，完整解锁链见 tests/sleuth.mjs）
+  await evaluate("window.__magicChristmas.unlockRunner()");
   await wait(1200);
 
   // —— 入口按钮：可见、文案正确、不溢出底栏 ——
@@ -152,7 +154,8 @@ try {
     const btn = document.querySelector('#runnerBtn').getBoundingClientRect();
     const style = getComputedStyle(document.querySelector('#runnerBtn'));
     return {
-      text: document.querySelector('#runnerBtn').textContent.trim(),
+      text: document.querySelector('#runnerBtn').textContent.replace('🔒', '').trim(),
+      lockHidden: getComputedStyle(document.querySelector('#runnerLock')).display === 'none',
       inDock: !!document.querySelector('.mode-dock #runnerBtn'),
       inViewport: btn.left >= 0 && btn.right <= innerWidth && btn.top >= 0 && btn.bottom <= innerHeight,
       dockScroll: document.querySelector('.mode-dock').scrollWidth,
