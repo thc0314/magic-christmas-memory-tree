@@ -962,8 +962,30 @@
       if (!AudioCtor) return null;
       audioContext = new AudioCtor();
     }
-    if (audioContext.state === "suspended") audioContext.resume();
+    if (audioContext.state === "suspended") {
+      const resumed = audioContext.resume();
+      if (resumed && typeof resumed.catch === "function") resumed.catch(() => {});
+    }
     return audioContext;
+  }
+
+  // 尝试让音频上下文进入 running 并在就绪后开始播放；
+  // 浏览器自动播放策略拦截时，会在首次点击 / 触摸 / 按键后自动重试。
+  function resumeMusic() {
+    if (!state.sound) return;
+    const audio = ensureAudio();
+    if (!audio) return;
+    const begin = () => {
+      if (state.sound && audio.state === "running") startMusic();
+    };
+    if (audio.state === "running") {
+      begin();
+      return;
+    }
+    if (typeof audio.resume === "function") {
+      const resumed = audio.resume();
+      if (resumed && typeof resumed.then === "function") resumed.then(begin).catch(() => {});
+    }
   }
 
   function musicNote(midi, when, duration, volume, lead = false) {
@@ -1005,7 +1027,7 @@
   function startMusic() {
     if (!state.sound || musicRunning) return;
     const audio = ensureAudio();
-    if (!audio) return;
+    if (!audio || audio.state !== "running") return;
     if (!musicGain) {
       musicGain = audio.createGain();
       musicGain.connect(audio.destination);
@@ -2999,7 +3021,7 @@
     intro.setAttribute("aria-hidden", "true");
     updateModeUI();
     playChime("open");
-    startMusic();
+    resumeMusic();
     // 卡片本身是纯标题，不依赖照片；进入圣诞树后在后台按顺序预载原图，点开时更快。
     window.setTimeout(preloadMemories, 1200);
     window.setTimeout(() => {
@@ -3839,19 +3861,23 @@
       if (state.sound) {
         ensureAudio();
         playChime("memory");
-        startMusic();
+        resumeMusic();
       } else {
         stopMusic();
       }
+    });
+
+    // 自动播放被拦截时，任意一次点击 / 触摸 / 按键都立即解锁声音，前奏和开场页也从一开始就有音乐。
+    ["pointerdown", "pointerup", "click", "touchstart", "touchend", "keydown", "mousedown"].forEach(type => {
+      window.addEventListener(type, resumeMusic, { capture: true, passive: true });
     });
 
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         stopMusic();
         if (audioContext && audioContext.state === "running") audioContext.suspend();
-      } else if (state.sound && state.phase === "magic") {
-        if (audioContext && audioContext.state === "suspended") audioContext.resume();
-        startMusic();
+      } else if (state.sound) {
+        resumeMusic();
       }
     });
 
@@ -4292,6 +4318,7 @@
     updateMemoryCount();
     updateModeUI();
     renderWish(0, false);
+    resumeMusic();
     startPrelude();
   }
 
