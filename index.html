@@ -29,7 +29,7 @@
   <meta itemprop="description" content="轻触展开一片绿色记忆星系，把回忆卡片、礼物和圣诞祝福送给特别的 TA。">
   <meta itemprop="image" content="https://thc0314.github.io/magic-christmas-memory-tree/share-cover-green.jpg">
   <link rel="preload" as="image" href="assets/prelude-friend.png?v=4">
-  <link rel="stylesheet" href="styles.css?v=20261219c">
+  <link rel="stylesheet" href="styles.css?v=20261219d">
   <noscript><style>#app[data-prelude="playing"] .intro { opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; } #app[data-prelude="playing"] .prelude { display: none !important; }</style></noscript>
 </head>
 <body>
@@ -152,9 +152,6 @@
                 <path d="M45 50 C60 40 112 39 125 47 C131 51 130 59 123 62 C110 56 62 56 47 62 C41 59 41 53 45 50 Z" fill="#fff7ec"/>
               </svg>
             </div>
-            <i class="santa-puff santa-puff-a"></i>
-            <i class="santa-puff santa-puff-b"></i>
-            <i class="santa-puff santa-puff-c"></i>
           </div>
         </div>
         <svg class="mountains" viewBox="0 0 1440 360" preserveAspectRatio="none">
@@ -195,6 +192,30 @@
           <button class="santa-hit" id="santaHit" type="button" aria-label="戳一戳山后的圣诞老人" disabled>
             <span class="santa-hint" aria-hidden="true">✦</span>
           </button>
+          <button class="santa-gift" id="santaGift" type="button" aria-label="圣诞老人掉落的礼物" disabled>
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <defs>
+                <linearGradient id="santaGiftBox" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8525a"/><stop offset="1" stop-color="#b52430"/></linearGradient>
+                <linearGradient id="santaGiftLid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f06a70"/><stop offset="1" stop-color="#cf3340"/></linearGradient>
+              </defs>
+              <ellipse cx="32" cy="59.5" rx="21" ry="3.6" fill="rgba(0,0,0,.3)"/>
+              <rect x="12" y="27" width="40" height="29" rx="4" fill="url(#santaGiftBox)"/>
+              <rect x="8" y="19" width="48" height="12" rx="4" fill="url(#santaGiftLid)"/>
+              <rect x="27.5" y="19" width="9" height="37" fill="#ffd98c"/>
+              <rect x="12" y="37" width="40" height="4.5" fill="#ffd98c" opacity=".78"/>
+              <path d="M32 19c-6-10-20-9-17-1 2 5 12 3 17 1Zm0 0c6-10 20-9 17-1-2 5-12 3-17 1Z" fill="#ffd98c"/>
+              <circle cx="32" cy="19" r="4" fill="#ffe7b0"/>
+              <path d="M15 31c4-2 8-2 12-1" stroke="rgba(255,255,255,.35)" stroke-width="2" fill="none" stroke-linecap="round"/>
+            </svg>
+            <i class="santa-gift-hint" aria-hidden="true">✦</i>
+          </button>
+          <div class="santa-card-wrap" id="santaCard" aria-hidden="true">
+            <div class="santa-card" role="dialog" aria-label="圣诞老人的纸条">
+              <span class="santa-card-star" aria-hidden="true">✦</span>
+              <p class="santa-card-text">点开的人喝水都会长胖</p>
+              <span class="santa-card-foot" aria-hidden="true">✦</span>
+            </div>
+          </div>
           <header class="intro-top">
             <p class="eyebrow"><span></span>A LITTLE GIFT OF LIGHT<span></span></p>
             <button class="greeting-pill" type="button" id="introDedication">
@@ -493,6 +514,6 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script src="app.js?v=20261219c" defer></script>
+  <script src="app.js?v=20261219d" defer></script>
 </body>
 </html>

@@ -32,6 +32,8 @@
   const confettiCanvas = $("#confettiCanvas");
   const santaHit = $("#santaHit");
   const santaEgg = $("#santaEgg");
+  const santaGift = $("#santaGift");
+  const santaCard = $("#santaCard");
   const starCtx = starCanvas.getContext("2d");
   const treeCtx = treeCanvas.getContext("2d");
   const fireworksCtx = fireworksCanvas.getContext("2d");
@@ -1116,22 +1118,23 @@
     zoomValue.textContent = `${Math.round(state.zoom * 100)}%`;
   }
 
-  // ————— 开场前奏：圣诞老人和驯鹿划过夜空，镜头聚焦到一颗星，星星越来越亮后衔接开场页 —————
-  // 前 3.4 秒是「小屋看窗外 + 镜头推向天空」，之后衔接原来的圣诞老人划过夜空与聚星动画。
-  const PRELUDE_SKY_OFFSET = 3.4;
-  // 角色贴纸还没下载好时，前奏时钟最多推进到这里就停住等待（之后等贴纸就绪再继续）。
+  // ————— 开场前奏：先是屋外雪夜的小屋（大雪纷飞，顺便给角色贴纸留出加载时间）→ 镜头推入窗内小屋
+  // → 镜头再推向窗外夜空 → 圣诞老人和驯鹿划过夜空 → 聚到一颗星 → 柔和衔接开场页 —————
+  const PRELUDE_OUTSIDE = 2.35;        // 屋外雪夜镜头时长（末尾约 0.5 秒与屋内镜头交叠淡入）
+  const PRELUDE_SKY_OFFSET = 3.4;      // 入屋后，镜头推向窗外天空的时长
+  // 角色贴纸还没下载好时，前奏时钟推进到入屋后 1.7 秒就停住等待（之后等贴纸就绪再继续）。
   const PRELUDE_ROOM_HOLD = 1.7;
   const PRELUDE_FLY_START = .3;
   const PRELUDE_FLY_END = 3.9;
-  const PRELUDE_DURATION = 7.4 + PRELUDE_SKY_OFFSET;
-  const PRELUDE_RING_TIMES = [5.25, 6.1, 6.85].map(value => value + PRELUDE_SKY_OFFSET);
+  const PRELUDE_DURATION = 7.4 + PRELUDE_SKY_OFFSET + PRELUDE_OUTSIDE;
+  const PRELUDE_RING_TIMES = [5.0, 5.7, 6.35].map(value => value + PRELUDE_SKY_OFFSET + PRELUDE_OUTSIDE);
   const preludeCanvas = $("#preludeCanvas");
   const preludeCtx = preludeCanvas.getContext("2d");
   const preludeRandom = mulberry32(241226);
   const PRELUDE_SKY = {
-    top: [[4, 15, 28], [4, 26, 23]],
-    mid: [[8, 38, 52], [9, 58, 50]],
-    low: [[10, 46, 50], [10, 60, 50]]
+    top: [[4, 15, 28], [3, 24, 21]],
+    mid: [[8, 38, 52], [8, 52, 44]],
+    low: [[10, 46, 50], [9, 56, 46]]
   };
   const mixRgb = (from, to, amount) =>
     `rgb(${Math.round(lerp(from[0], to[0], amount))},${Math.round(lerp(from[1], to[1], amount))},${Math.round(lerp(from[2], to[2], amount))})`;
@@ -1149,6 +1152,7 @@
     trailCount: 0,
     ringIndex: 0,
     snow: [],
+    outsideSnow: [],
     friendSprite: null,
     trail: [],
     sparks: [],
@@ -1925,7 +1929,8 @@
   // 开头场景：更精致的小屋——墙纸、护墙板、花环、暖灯串、带雪窗台、褶皱窗帘、地板灯光、立体礼物盒。
   function drawPreludeRoom(c, t, ambientT, W, H) {
     const camP = smoothstep(1.85, 3.42, t);
-    const alpha = 1 - smoothstep(2.9, 3.42, t);
+    // 从屋外推进窗内时，屋内画面由近及远淡入；镜头从贴近窗边的放大视角回拉到全景
+    const alpha = smoothstep(0, .46, t) * (1 - smoothstep(2.9, 3.42, t));
     if (alpha <= .01) return;
     const wx0 = W * .42;
     const wx1 = W * .985;
@@ -1933,7 +1938,7 @@
     const wy1 = H * .615;
     const wcx = (wx0 + wx1) / 2;
     const wcy = (wy0 + wy1) / 2;
-    const zoom = 1 + smoothstep(0, 1.85, t) * .05 + Math.pow(camP, 2.4) * 5.6;
+    const zoom = 1 + Math.pow(1 - smoothstep(0, .6, t), 2) * 1.45 + smoothstep(0, 1.85, t) * .05 + Math.pow(camP, 2.4) * 5.6;
     const floorY = H * .775;
 
     c.save();
@@ -2676,6 +2681,546 @@
     c.restore();
   }
 
+  // ————— 开场前奏·屋外雪夜：大雪纷飞的小屋夜景，镜头随后推入亮着暖灯的大窗 —————
+  const preludeSnowSoftSprite = (() => {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 64;
+    const c = sprite.getContext("2d");
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(255,255,255,.96)");
+    g.addColorStop(.34, "rgba(238,246,255,.62)");
+    g.addColorStop(.68, "rgba(220,236,250,.2)");
+    g.addColorStop(1, "rgba(214,232,250,0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+    return sprite;
+  })();
+
+  const preludeSmokeSoftSprite = (() => {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 96;
+    const c = sprite.getContext("2d");
+    const g = c.createRadialGradient(48, 48, 0, 48, 48, 48);
+    g.addColorStop(0, "rgba(212,224,234,.6)");
+    g.addColorStop(.5, "rgba(188,206,220,.28)");
+    g.addColorStop(1, "rgba(180,200,220,0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 96, 96);
+    return sprite;
+  })();
+
+  function buildPreludeOutsideSnow() {
+    const small = view.width < 700;
+    const rnd = preludeRandom;
+    const list = [];
+    const addLayer = (count, layer) => {
+      for (let i = 0; i < count; i += 1) {
+        if (layer === 0) {
+          list.push({ layer, x: rnd(), y: rnd(), r: .7 + rnd() * .9, speed: .045 + rnd() * .04, wind: .012 + rnd() * .022, sway: .5 + rnd() * 1.1, swayAmp: .004 + rnd() * .008, phase: rnd() * TAU, alpha: .4 + rnd() * .4 });
+        } else if (layer === 1) {
+          list.push({ layer, x: rnd(), y: rnd(), r: 1.4 + rnd() * 1.3, speed: .085 + rnd() * .07, wind: .02 + rnd() * .03, sway: .6 + rnd() * 1.3, swayAmp: .008 + rnd() * .012, phase: rnd() * TAU, alpha: .55 + rnd() * .35 });
+        } else {
+          list.push({ layer, x: rnd(), y: rnd(), r: 3 + rnd() * 3.4, speed: .17 + rnd() * .11, wind: .035 + rnd() * .045, sway: .7 + rnd() * 1.4, swayAmp: .012 + rnd() * .02, phase: rnd() * TAU, alpha: .5 + rnd() * .35 });
+        }
+      }
+    };
+    addLayer(small ? 54 : 86, 0);
+    addLayer(small ? 44 : 68, 1);
+    addLayer(small ? 16 : 26, 2);
+    preludeState.outsideSnow = list;
+  }
+
+  function drawPreludeOutsideSnow(c, ambientT, W, H, alpha) {
+    const flakes = preludeState.outsideSnow;
+    if (!flakes.length) return;
+    c.save();
+    for (const f of flakes) {
+      if (f.layer === 2) continue;
+      const yy = ((f.y + ambientT * f.speed) % 1 + 1) % 1;
+      const xx = ((f.x + ambientT * f.wind + Math.sin(ambientT * f.sway + f.phase) * f.swayAmp) % 1 + 1) % 1;
+      const px = xx * W;
+      const py = yy * H;
+      c.globalAlpha = f.alpha * alpha * (f.layer === 0 ? .85 : 1);
+      if (f.layer === 0) {
+        c.fillStyle = "#eef6ff";
+        c.beginPath();
+        c.arc(px, py, f.r, 0, TAU);
+        c.fill();
+      } else {
+        const size = f.r * 3.2;
+        c.drawImage(preludeSnowSoftSprite, px - size / 2, py - size / 2, size, size);
+      }
+    }
+    c.restore();
+    // 近处大片雪花（柔焦）
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    for (const f of flakes) {
+      if (f.layer !== 2) continue;
+      const yy = ((f.y + ambientT * f.speed) % 1 + 1) % 1;
+      const xx = ((f.x + ambientT * f.wind + Math.sin(ambientT * f.sway + f.phase) * f.swayAmp) % 1 + 1) % 1;
+      const size = f.r * 3.4;
+      c.globalAlpha = f.alpha * alpha * .88;
+      c.drawImage(preludeSnowSoftSprite, xx * W - size / 2, yy * H - size / 2, size, size);
+    }
+    c.restore();
+  }
+
+  function drawPreludeOutside(c, t, ambientT, W, H) {
+    if (t >= PRELUDE_OUTSIDE + .52) return;
+    const outAlpha = 1 - smoothstep(PRELUDE_OUTSIDE + .02, PRELUDE_OUTSIDE + .5, t);
+    if (outAlpha <= .01) return;
+    if (!preludeState.outsideSnow.length) buildPreludeOutsideSnow();
+
+    const unit = Math.min(W, H * .74);
+    const cabW = unit * .8;
+    const cabH = cabW * .8;
+    const groundY = H * .795;
+    const cabLeft = W * .54 - cabW * .5;
+    const cabBaseY = groundY + cabH * .02;
+    const cabTop = cabBaseY - cabH;
+    const winW = cabW * .44;
+    const winH = cabH * .4;
+    const winX = cabLeft + cabW * .45;
+    const winY = cabTop + cabH * .43;
+    const winCx = winX + winW * .5;
+    const winCy = winY + winH * .5;
+
+    // 镜头：先缓缓推近，再一头扎进亮着灯的大窗里
+    const push = smoothstep(.08, 1.9, t);
+    const dive = smoothstep(1.9, PRELUDE_OUTSIDE + .48, t);
+    const zoom = 1 + push * .15 + Math.pow(dive, 2.4) * 5.6;
+    const camX = lerp(W * .5, winCx, push);
+    const camY = lerp(H * .5, winCy, push);
+
+    c.save();
+    c.globalAlpha = clamp(outAlpha, 0, 1);
+    c.beginPath();
+    c.rect(0, 0, W, H);
+    c.clip();
+    c.translate(W * .5, H * .5);
+    c.scale(zoom, zoom);
+    c.translate(-camX, -camY);
+
+    // 1) 夜空
+    const sky = c.createLinearGradient(0, -H * .1, 0, H);
+    sky.addColorStop(0, "#020a17");
+    sky.addColorStop(.34, "#062033");
+    sky.addColorStop(.62, "#0d3644");
+    sky.addColorStop(.8, "#16505a");
+    sky.addColorStop(1, "#0d2a33");
+    c.fillStyle = sky;
+    c.fillRect(-W * .5, -H, W * 2, H * 2.6);
+
+    // 星星
+    for (const star of preludeState.stars) {
+      const sx = star.x * W;
+      const sy = star.y * H * .7;
+      const tw = .58 + .42 * Math.sin(ambientT * star.twinkle + star.phase);
+      const alpha = star.alpha * tw * .95;
+      const size = Math.max(.4, star.size * .9);
+      c.fillStyle = star.warm ? `rgba(255,236,196,${alpha.toFixed(3)})` : `rgba(214,236,255,${alpha.toFixed(3)})`;
+      c.beginPath();
+      c.arc(sx, sy, size, 0, TAU);
+      c.fill();
+    }
+
+    // 月亮
+    if (preludeState.moonSprite) {
+      const moonSize = clamp(unit * .42, 120, 236);
+      const moonX = W * .79;
+      const moonY = H * .155;
+      c.save();
+      c.globalAlpha = .94;
+      c.drawImage(preludeState.moonSprite, moonX - moonSize / 2, moonY - moonSize / 2, moonSize, moonSize);
+      c.restore();
+    }
+
+    // 2) 远山
+    c.fillStyle = "#0c2c38";
+    c.beginPath();
+    c.moveTo(-W * .3, groundY + H * .02);
+    c.quadraticCurveTo(W * .1, groundY - H * .1, W * .3, groundY - H * .035);
+    c.quadraticCurveTo(W * .5, groundY - H * .12, W * .72, groundY - H * .045);
+    c.quadraticCurveTo(W * .92, groundY - H * .115, W * 1.3, groundY + H * .01);
+    c.lineTo(W * 1.3, H * 1.7);
+    c.lineTo(-W * .3, H * 1.7);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#0a222d";
+    c.beginPath();
+    c.moveTo(-W * .3, groundY + H * .035);
+    c.quadraticCurveTo(W * .18, groundY - H * .045, W * .42, groundY + H * .008);
+    c.quadraticCurveTo(W * .66, groundY - H * .05, W * .9, groundY + H * .012);
+    c.quadraticCurveTo(W * 1.08, groundY - H * .03, W * 1.3, groundY + H * .02);
+    c.lineTo(W * 1.3, H * 1.7);
+    c.lineTo(-W * .3, H * 1.7);
+    c.closePath();
+    c.fill();
+
+    // 3) 雪地
+    const groundGrad = c.createLinearGradient(0, groundY - H * .04, 0, H * 1.1);
+    groundGrad.addColorStop(0, "#2a4c59");
+    groundGrad.addColorStop(.22, "#1c3b48");
+    groundGrad.addColorStop(.6, "#122b37");
+    groundGrad.addColorStop(1, "#0a1b24");
+    c.fillStyle = groundGrad;
+    c.beginPath();
+    c.moveTo(-W * .3, groundY + H * .02);
+    c.quadraticCurveTo(W * .16, groundY - H * .04, W * .46, groundY + H * .004);
+    c.quadraticCurveTo(W * .78, groundY + H * .036, W * 1.3, groundY - H * .03);
+    c.lineTo(W * 1.3, H * 1.7);
+    c.lineTo(-W * .3, H * 1.7);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = "rgba(190,224,238,.16)";
+    c.lineWidth = Math.max(1.5, H * .0035);
+    c.beginPath();
+    c.moveTo(-W * .3, groundY + H * .02);
+    c.quadraticCurveTo(W * .16, groundY - H * .04, W * .46, groundY + H * .004);
+    c.quadraticCurveTo(W * .78, groundY + H * .036, W * 1.3, groundY - H * .03);
+    c.stroke();
+    // 雪地起伏与反光
+    for (let i = 0; i < 4; i += 1) {
+      const dy = groundY + H * (.05 + i * .055);
+      c.fillStyle = `rgba(150,200,220,${(.06 - i * .01).toFixed(3)})`;
+      c.beginPath();
+      c.ellipse(W * (.18 + i * .24), dy, W * .2, H * .016, -.04, 0, TAU);
+      c.fill();
+    }
+
+    // 雪地里的闪光小点
+    for (let i = 0; i < 22; i += 1) {
+      const gx = ((i * 197) % 100) / 100 * W;
+      const gy = groundY + H * (.035 + ((i * 53) % 100) / 100 * .13);
+      const tw = Math.pow(Math.abs(Math.sin(ambientT * 2.4 + i * 1.7)), 6);
+      c.globalAlpha = tw * .75;
+      c.fillStyle = "#eaf6ff";
+      c.beginPath();
+      c.arc(gx, gy, 1 + (i % 3) * .5, 0, TAU);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+
+    // 松树
+    const drawPine = (px, baseY, h, dark) => {
+      c.save();
+      c.fillStyle = "#1d1512";
+      c.fillRect(px - h * .035, baseY - h * .14, h * .07, h * .16);
+      for (let i = 0; i < 3; i += 1) {
+        const yTop = baseY - h + i * h * .26;
+        const halfW = h * (.24 + i * .1);
+        const tierH = h * .44;
+        c.fillStyle = dark ? "#12383a" : "#17504b";
+        c.beginPath();
+        c.moveTo(px, yTop);
+        c.lineTo(px + halfW, yTop + tierH);
+        c.quadraticCurveTo(px, yTop + tierH + h * .035, px - halfW, yTop + tierH);
+        c.closePath();
+        c.fill();
+        // 枝头积雪
+        c.fillStyle = dark ? "rgba(196,220,232,.72)" : "rgba(228,242,250,.9)";
+        c.beginPath();
+        c.moveTo(px, yTop - h * .012);
+        c.quadraticCurveTo(px + halfW * .42, yTop + tierH * .36, px + halfW * .66, yTop + tierH * .56);
+        c.quadraticCurveTo(px + halfW * .3, yTop + tierH * .46, px, yTop + tierH * .52);
+        c.quadraticCurveTo(px - halfW * .32, yTop + tierH * .46, px - halfW * .68, yTop + tierH * .58);
+        c.quadraticCurveTo(px - halfW * .4, yTop + tierH * .3, px, yTop - h * .012);
+        c.closePath();
+        c.fill();
+      }
+      c.restore();
+    };
+    const smallScreen = W < 700;
+    drawPine(smallScreen ? W * .04 : W * .08, groundY + H * .02, smallScreen ? H * .19 : H * .3, false);
+    drawPine(smallScreen ? W * .9 : W * .925, groundY + H * .024, smallScreen ? H * .16 : H * .27, false);
+    drawPine(smallScreen ? W * .15 : W * .2, groundY - H * .008, smallScreen ? H * .1 : H * .14, true);
+
+    // 远处的小屋剪影与暖窗
+    c.fillStyle = "#0c2732";
+    c.fillRect(W * .085, groundY - H * .075, W * .062, H * .055);
+    c.beginPath();
+    c.moveTo(W * .076, groundY - H * .075);
+    c.lineTo(W * .116, groundY - H * .118);
+    c.lineTo(W * .158, groundY - H * .075);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "rgba(255,204,120,.85)";
+    c.fillRect(W * .108, groundY - H * .058, W * .014, H * .015);
+
+    // 4) 小木屋
+    // 雪地上的暖光
+    const spill = c.createRadialGradient(winCx, cabBaseY, 0, winCx, cabBaseY, cabW * .95);
+    spill.addColorStop(0, "rgba(255,196,110,.34)");
+    spill.addColorStop(.5, "rgba(255,176,86,.14)");
+    spill.addColorStop(1, "rgba(255,170,80,0)");
+    c.fillStyle = spill;
+    c.fillRect(cabLeft - cabW * .5, cabBaseY - cabH * .2, cabW * 2, H * .4);
+
+    // 烟囱烟雾（在屋顶之后、但仍位于烟囱上方）
+    const chX = cabLeft + cabW * .66;
+    const chW = cabW * .11;
+    const chTop = cabTop + cabH * .05;
+    for (let i = 0; i < 6; i += 1) {
+      const phase = ((ambientT * .16 + i / 6) % 1 + 1) % 1;
+      const sx = chX + chW * .5 + phase * cabW * .16 + Math.sin(phase * 5 + i) * cabW * .02;
+      const sy = chTop - cabH * .01 - phase * cabH * .42 + Math.sin(phase * 4 + i * 2) * cabH * .012;
+      const size = cabW * (.05 + phase * .14);
+      c.globalAlpha = Math.sin(Math.PI * Math.min(1, phase * 1.1)) * .48 * (1 - phase * .3);
+      c.drawImage(preludeSmokeSoftSprite, sx - size, sy - size, size * 2, size * 2);
+    }
+    c.globalAlpha = 1;
+
+    // 墙体
+    const wallX = cabLeft + cabW * .07;
+    const wallW = cabW * .86;
+    const wallTop = cabTop + cabH * .34;
+    const wallGrad = c.createLinearGradient(0, wallTop, 0, cabBaseY);
+    wallGrad.addColorStop(0, "#4c3427");
+    wallGrad.addColorStop(.55, "#39261c");
+    wallGrad.addColorStop(1, "#281913");
+    c.fillStyle = wallGrad;
+    c.fillRect(wallX, wallTop, wallW, cabBaseY - wallTop);
+    c.strokeStyle = "rgba(12,6,4,.42)";
+    c.lineWidth = Math.max(1, cabH * .012);
+    for (let i = 1; i < 6; i += 1) {
+      const ly = wallTop + (cabBaseY - wallTop) * i / 6;
+      c.beginPath();
+      c.moveTo(wallX, ly);
+      c.lineTo(wallX + wallW, ly);
+      c.stroke();
+    }
+    c.fillStyle = "rgba(20,10,7,.55)";
+    c.fillRect(wallX - cabW * .012, wallTop, cabW * .028, cabBaseY - wallTop);
+    c.fillRect(wallX + wallW - cabW * .016, wallTop, cabW * .028, cabBaseY - wallTop);
+
+    // 屋顶
+    const eaveL = { x: cabLeft - cabW * .06, y: wallTop + cabH * .015 };
+    const ridge = { x: cabLeft + cabW * .5, y: cabTop - cabH * .005 };
+    const eaveR = { x: cabLeft + cabW * 1.06, y: wallTop + cabH * .015 };
+    c.fillStyle = "#1d2e38";
+    c.beginPath();
+    c.moveTo(eaveL.x, eaveL.y + cabH * .045);
+    c.lineTo(ridge.x, ridge.y);
+    c.lineTo(eaveR.x, eaveR.y + cabH * .045);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#12202a";
+    c.beginPath();
+    c.moveTo(eaveL.x, eaveL.y + cabH * .045);
+    c.lineTo(eaveR.x, eaveR.y + cabH * .045);
+    c.lineTo(eaveR.x, eaveR.y + cabH * .075);
+    c.lineTo(eaveL.x, eaveL.y + cabH * .075);
+    c.closePath();
+    c.fill();
+    // 屋檐冰凌
+    c.fillStyle = "rgba(208,232,244,.78)";
+    for (let i = 0; i < 16; i += 1) {
+      const k = (i + .5) / 16;
+      const ix = lerp(eaveL.x + cabW * .06, eaveR.x - cabW * .06, k);
+      const len = cabH * (.018 + ((i * 37) % 11) / 11 * .05);
+      c.beginPath();
+      c.moveTo(ix - cabW * .008, eaveR.y + cabH * .072);
+      c.lineTo(ix, eaveR.y + cabH * .072 + len);
+      c.lineTo(ix + cabW * .008, eaveR.y + cabH * .072);
+      c.closePath();
+      c.fill();
+    }
+    // 屋顶厚积雪（圆头粗描边，像软绵绵的雪被）
+    const snowGrad = c.createLinearGradient(0, cabTop - cabH * .12, 0, wallTop + cabH * .05);
+    snowGrad.addColorStop(0, "#f5fbfe");
+    snowGrad.addColorStop(.5, "#d9e9f2");
+    snowGrad.addColorStop(1, "#a9c6d6");
+    c.save();
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    c.strokeStyle = snowGrad;
+    c.lineWidth = cabH * .095;
+    c.beginPath();
+    c.moveTo(eaveL.x - cabW * .008, eaveL.y - cabH * .032);
+    c.lineTo(ridge.x, ridge.y - cabH * .04);
+    c.lineTo(eaveR.x + cabW * .008, eaveR.y - cabH * .032);
+    c.stroke();
+    c.restore();
+    // 屋顶雪面高光
+    c.strokeStyle = "rgba(255,255,255,.55)";
+    c.lineWidth = cabH * .02;
+    c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(lerp(eaveL.x, ridge.x, .2), lerp(eaveL.y, ridge.y, .2) - cabH * .075);
+    c.lineTo(lerp(eaveL.x, ridge.x, .72), lerp(eaveL.y, ridge.y, .72) - cabH * .079);
+    c.stroke();
+
+    // 烟囱
+    c.fillStyle = "#3c2c2e";
+    c.fillRect(chX, chTop, chW, cabH * .26);
+    c.fillStyle = "rgba(0,0,0,.25)";
+    for (let i = 0; i < 4; i += 1) c.fillRect(chX, chTop + cabH * .05 * i + cabH * .035, chW, Math.max(1, cabH * .008));
+    c.fillStyle = "#eef6fb";
+    c.beginPath();
+    c.ellipse(chX + chW * .5, chTop + cabH * .008, chW * .68, cabH * .03, 0, 0, TAU);
+    c.fill();
+
+    // 阁楼小圆窗
+    c.fillStyle = "#5a3b24";
+    c.beginPath();
+    c.arc(cabLeft + cabW * .5, cabTop + cabH * .275, cabW * .058, 0, TAU);
+    c.fill();
+    c.fillStyle = "#ffd98b";
+    c.beginPath();
+    c.arc(cabLeft + cabW * .5, cabTop + cabH * .275, cabW * .04, 0, TAU);
+    c.fill();
+
+    // 门与花环
+    const doorX = cabLeft + cabW * .15;
+    const doorW = cabW * .17;
+    const doorH = cabH * .3;
+    c.fillStyle = "#2a1912";
+    c.beginPath();
+    c.moveTo(doorX, cabBaseY);
+    c.lineTo(doorX, cabBaseY - doorH + doorW * .5);
+    c.quadraticCurveTo(doorX, cabBaseY - doorH, doorX + doorW * .5, cabBaseY - doorH);
+    c.quadraticCurveTo(doorX + doorW, cabBaseY - doorH, doorX + doorW, cabBaseY - doorH + doorW * .5);
+    c.lineTo(doorX + doorW, cabBaseY);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = "rgba(255,196,120,.18)";
+    c.lineWidth = Math.max(1, cabW * .006);
+    c.beginPath();
+    c.moveTo(doorX + doorW * .5, cabBaseY - doorH + doorW * .12);
+    c.lineTo(doorX + doorW * .5, cabBaseY);
+    c.stroke();
+    c.fillStyle = "#e8b25a";
+    c.beginPath();
+    c.arc(doorX + doorW * .8, cabBaseY - doorH * .44, cabW * .012, 0, TAU);
+    c.fill();
+    c.strokeStyle = "#2f8a5a";
+    c.lineWidth = cabW * .028;
+    c.beginPath();
+    c.arc(doorX + doorW * .5, cabBaseY - doorH * .58, doorW * .25, 0, TAU);
+    c.stroke();
+    c.fillStyle = "#d64545";
+    for (let i = 0; i < 4; i += 1) {
+      const a = i / 4 * TAU + .4;
+      c.beginPath();
+      c.arc(doorX + doorW * .5 + Math.cos(a) * doorW * .25, cabBaseY - doorH * .58 + Math.sin(a) * doorW * .25, cabW * .009, 0, TAU);
+      c.fill();
+    }
+
+    // 大窗：木框 + 暖光玻璃 + 窗帘 + 窗内小圣诞树
+    const frame = cabW * .03;
+    const frameGrad = c.createLinearGradient(winX - frame, winY - frame, winX + winW + frame, winY + winH + frame);
+    frameGrad.addColorStop(0, "#6b4a2c");
+    frameGrad.addColorStop(.5, "#3c2617");
+    frameGrad.addColorStop(1, "#2c1a10");
+    c.fillStyle = frameGrad;
+    c.fillRect(winX - frame, winY - frame, winW + frame * 2, winH + frame * 2);
+    const glass = c.createLinearGradient(winX, winY, winX + winW * .3, winY + winH);
+    glass.addColorStop(0, "#fff6d2");
+    glass.addColorStop(.42, "#ffd98d");
+    glass.addColorStop(1, "#f1a74b");
+    c.fillStyle = glass;
+    c.fillRect(winX, winY, winW, winH);
+    c.save();
+    c.beginPath();
+    c.rect(winX, winY, winW, winH);
+    c.clip();
+    c.fillStyle = "rgba(196,86,52,.85)";
+    c.beginPath();
+    c.moveTo(winX, winY);
+    c.lineTo(winX + winW * .2, winY);
+    c.quadraticCurveTo(winX + winW * .12, winY + winH * .55, winX + winW * .17, winY + winH);
+    c.lineTo(winX, winY + winH);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(winX + winW, winY);
+    c.lineTo(winX + winW * .8, winY);
+    c.quadraticCurveTo(winX + winW * .88, winY + winH * .55, winX + winW * .83, winY + winH);
+    c.lineTo(winX + winW, winY + winH);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "rgba(36,88,62,.85)";
+    const treeX = winX + winW * .62;
+    const treeBase = winY + winH * .92;
+    c.beginPath();
+    c.moveTo(treeX, treeBase - winH * .52);
+    c.lineTo(treeX + winW * .15, treeBase);
+    c.lineTo(treeX - winW * .15, treeBase);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#fff2c0";
+    for (let i = 0; i < 5; i += 1) {
+      c.beginPath();
+      c.arc(treeX + Math.sin(i * 2.1) * winW * .06, treeBase - winH * (.38 - i * .07), Math.max(1.2, winW * .013), 0, TAU);
+      c.fill();
+    }
+    c.restore();
+    // 窗棂
+    c.fillStyle = frameGrad;
+    c.fillRect(winX + winW * .5 - frame * .32, winY, frame * .64, winH);
+    c.fillRect(winX, winY + winH * .5 - frame * .32, winW, frame * .64);
+    // 窗台积雪
+    c.fillStyle = "#eef6fb";
+    c.beginPath();
+    c.ellipse(winX + winW * .5, winY + winH + frame + cabH * .012, winW * .58, cabH * .032, 0, 0, TAU);
+    c.fill();
+    // 窗边暖光晕
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    const halo = c.createRadialGradient(winCx, winCy, winW * .2, winCx, winCy, cabW * .62);
+    halo.addColorStop(0, "rgba(255,208,120,.32)");
+    halo.addColorStop(.45, "rgba(255,182,86,.13)");
+    halo.addColorStop(1, "rgba(255,170,80,0)");
+    c.fillStyle = halo;
+    c.fillRect(winCx - cabW * .62, winCy - cabW * .62, cabW * 1.24, cabW * 1.24);
+    c.restore();
+
+    // 屋脚积雪：一道起伏的雪坡盖住墙脚
+    const baseSnow = c.createLinearGradient(0, cabBaseY - cabH * .035, 0, cabBaseY + cabH * .055);
+    baseSnow.addColorStop(0, "#e6f2f8");
+    baseSnow.addColorStop(.5, "#bcd5e2");
+    baseSnow.addColorStop(1, "#8fb0c2");
+    c.fillStyle = baseSnow;
+    c.beginPath();
+    c.moveTo(cabLeft - cabW * .04, cabBaseY + cabH * .05);
+    c.lineTo(cabLeft - cabW * .04, cabBaseY + cabH * .022);
+    c.quadraticCurveTo(cabLeft + cabW * .12, cabBaseY - cabH * .038, cabLeft + cabW * .3, cabBaseY + cabH * .01);
+    c.quadraticCurveTo(cabLeft + cabW * .48, cabBaseY - cabH * .034, cabLeft + cabW * .66, cabBaseY + cabH * .012);
+    c.quadraticCurveTo(cabLeft + cabW * .84, cabBaseY - cabH * .03, cabLeft + cabW * 1.06, cabBaseY + cabH * .018);
+    c.lineTo(cabLeft + cabW * 1.06, cabBaseY + cabH * .05);
+    c.closePath();
+    c.fill();
+
+    // 5) 前景雪堆
+    const driftGrad = c.createLinearGradient(0, H * .9, 0, H * 1.08);
+    driftGrad.addColorStop(0, "#b6d2e0");
+    driftGrad.addColorStop(.4, "#7fa3b8");
+    driftGrad.addColorStop(1, "#456779");
+    c.fillStyle = driftGrad;
+    c.beginPath();
+    c.moveTo(-W * .3, H * 1.4);
+    c.lineTo(-W * .3, H * .97);
+    c.quadraticCurveTo(W * .04, H * .91, W * .17, H * .955);
+    c.quadraticCurveTo(W * .24, H * .98, W * .3, H * 1.03);
+    c.lineTo(W * .3, H * 1.4);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(W * .74, H * 1.4);
+    c.lineTo(W * .76, H * 1.02);
+    c.quadraticCurveTo(W * .86, H * .94, W * 1.02, H * .975);
+    c.lineTo(W * 1.3, H * .99);
+    c.lineTo(W * 1.3, H * 1.4);
+    c.closePath();
+    c.fill();
+
+    c.restore();
+
+    // 6) 屏幕空间的漫天大雪（不受镜头推拉影响）
+    drawPreludeOutsideSnow(c, ambientT, W, H, outAlpha);
+  }
+
   function drawPreludeFrame(now) {
     if (!state.preludeActive) return;
     const rawT = Math.max(0, (now - preludeState.startTime) / 1000);
@@ -2686,21 +3231,24 @@
     const friend = preludeState.friendSprite;
     const friendReady = preludeState.friendReady || !!(friend && friend.complete && friend.naturalWidth > 0);
     const holdingForFriend = !friendReady && !preludeState.friendFailed
-      && preludeState.clock >= PRELUDE_ROOM_HOLD && rawT < 16;
+      && preludeState.clock >= PRELUDE_OUTSIDE + PRELUDE_ROOM_HOLD && rawT < 16;
     if (!holdingForFriend) {
       preludeState.clock = Math.min(PRELUDE_DURATION, preludeState.clock + dt);
     }
     const t = preludeState.clock;
     const ambientT = rawT;
-    const ts = Math.max(0, t - PRELUDE_SKY_OFFSET);
+    const roomT = Math.max(0, t - PRELUDE_OUTSIDE);
+    const ts = Math.max(0, roomT - PRELUDE_SKY_OFFSET);
     const c = preludeCtx;
     const W = view.width;
     const H = view.height;
     const tx = W * .5;
     const ty = preludeStarY();
-    const endMix = smoothstep(5.0, 7.4, ts);
+    const endMix = smoothstep(4.6, 6.8, ts);
     const push = smoothstep(3.4, 5.9, ts);
-    const starPower = Math.pow(smoothstep(3.4, 7.4, ts), 1.55);
+    const gather = smoothstep(3.4, 6.0, ts);
+    const starPower = Math.pow(gather, 1.6);
+    const settle = smoothstep(6.0, 7.25, ts);
 
     // 1) 夜空底色：末段渐变为开场页的墨绿 + 暖金，衔接更自然
     const sky = c.createLinearGradient(0, 0, 0, H);
@@ -2730,8 +3278,8 @@
       const fade = clamp(1 - (z - 1) * .42, 0, 1);
       if (fade <= .02) continue;
       const tw = .62 + .38 * Math.sin(ambientT * star.twinkle + star.phase);
-      const alpha = star.alpha * tw * fade * (1 - endMix * .35);
-      const size = Math.max(.4, star.size * (1 + (z - 1) * .5) * (1 - endMix * .3));
+      const alpha = star.alpha * tw * fade * (1 - endMix * .78);
+      const size = Math.max(.4, star.size * (1 + (z - 1) * .5) * (1 - endMix * .32));
       c.fillStyle = star.warm ? `rgba(255,236,196,${alpha.toFixed(3)})` : `rgba(214,236,255,${alpha.toFixed(3)})`;
       c.beginPath();
       c.arc(sx, sy, size, 0, TAU);
@@ -2785,7 +3333,7 @@
     c.restore();
 
     // 4.5) 窗外的小雪（镜头推近星星时淡出）
-    const snowFade = 1 - smoothstep(PRELUDE_SKY_OFFSET + 2.0, PRELUDE_SKY_OFFSET + 3.2, t);
+    const snowFade = 1 - smoothstep(PRELUDE_SKY_OFFSET + 2.0, PRELUDE_SKY_OFFSET + 3.2, roomT);
     if (snowFade > .01) {
       c.save();
       c.fillStyle = "#eaf6ff";
@@ -2804,13 +3352,13 @@
     // 5) 雪橇、圣诞老人、驯鹿与散落的星尘
     updateAndDrawPreludeSanta(c, ts, dt, W, H);
 
-    // 6) 目标星迸出的星屑
-    if (ts >= 5.1 && ts < 7.4) {
-      preludeState.sparkAcc += dt * 46;
+    // 6) 目标星迸出的星屑（适量即可，末段不再堆叠成刺眼白光）
+    if (ts >= 5.1 && ts < 6.6) {
+      preludeState.sparkAcc += dt * 34;
       while (preludeState.sparkAcc >= 1) {
         preludeState.sparkAcc -= 1;
         const angle = preludeRandom() * TAU;
-        const speed = 26 + preludeRandom() * 130 * (.5 + starPower);
+        const speed = 24 + preludeRandom() * 105 * (.45 + starPower * .5);
         preludeState.sparks.push({
           x: tx,
           y: ty,
@@ -2818,7 +3366,7 @@
           vy: Math.sin(angle) * speed * .9,
           age: 0,
           life: .8 + preludeRandom() * .9,
-          size: 8 + preludeRandom() * 13,
+          size: 6 + preludeRandom() * 9.5,
           color: preludeRandom() < .6 ? 0 : (preludeRandom() < .5 ? 2 : 1)
         });
       }
@@ -2857,37 +3405,38 @@
         preludeState.rings.splice(i, 1);
         continue;
       }
-      const radius = 16 + (1 - Math.pow(1 - age, 2.2)) * H * .36;
+      const radius = 16 + (1 - Math.pow(1 - age, 2.2)) * H * .27;
       c.save();
       c.globalCompositeOperation = "lighter";
-      c.strokeStyle = `rgba(255,228,164,${(Math.pow(1 - age, 1.6) * .5).toFixed(3)})`;
-      c.lineWidth = 1.6 + (1 - age) * 1.6;
+      c.strokeStyle = `rgba(255,228,164,${(Math.pow(1 - age, 1.6) * .3).toFixed(3)})`;
+      c.lineWidth = 1.2 + (1 - age) * 1.2;
       c.beginPath();
       c.ellipse(tx, ty, radius, radius * .94, 0, 0, TAU);
       c.stroke();
       c.restore();
     }
 
-    // 8) 目标星：先轻轻闪烁，镜头聚焦后越来越大、越来越亮
+    // 8) 目标星：先轻轻闪烁，镜头聚焦后柔和地亮起，再收束成一颗小星，自然过渡到开场页顶部的星
     const twinkle = .84 + .16 * Math.sin(ts * (3.2 + starPower * 8));
-    const core = 1.8 + starPower * 12.5 * twinkle;
-    const glowRadius = 18 + starPower * H * .32;
-    const flare = smoothstep(4.3, 7.4, ts);
-    drawPreludeStar(c, tx, ty, core, glowRadius, flare, .88 + .12 * twinkle, ts);
+    const settleScale = 1 - settle * .5;
+    const core = (1.8 + starPower * 4.6 * twinkle) * (.72 + .28 * settleScale);
+    const glowRadius = (16 + starPower * H * .085) * settleScale;
+    const flare = (smoothstep(4.3, 5.9, ts) * .45 + smoothstep(5.9, 6.6, ts) * .12) * (1 - settle * .22);
+    drawPreludeStar(c, tx, ty, core, glowRadius, flare, (.82 + .14 * twinkle) * (1 - settle * .18), ts);
     if (endMix > .01) {
       c.save();
-      c.globalCompositeOperation = "lighter";
-      const halo = c.createRadialGradient(tx, ty, 0, tx, ty, H * .8);
-      halo.addColorStop(0, `rgba(244,214,150,${(.18 * endMix).toFixed(3)})`);
-      halo.addColorStop(.4, `rgba(74,160,120,${(.12 * endMix).toFixed(3)})`);
-      halo.addColorStop(1, "rgba(74,160,120,0)");
-      c.fillStyle = halo;
+      const introHalo = c.createRadialGradient(tx, H * .16, 0, tx, H * .16, Math.max(W * .62, H * .5));
+      introHalo.addColorStop(0, `rgba(214,178,96,${(.2 * endMix).toFixed(3)})`);
+      introHalo.addColorStop(.45, `rgba(60,132,100,${(.09 * endMix).toFixed(3)})`);
+      introHalo.addColorStop(1, "rgba(60,132,100,0)");
+      c.fillStyle = introHalo;
       c.fillRect(0, 0, W, H);
       c.restore();
     }
 
-    // 9) 开头的小屋与看窗外的小家伙；镜头推向窗外天空时淡出
-    if (t < 3.44) drawPreludeRoom(c, t, ambientT, W, H);
+    // 9) 小屋、看窗外的小家伙；最开头则是屋外雪夜的小木屋（末尾与屋内镜头交叠）
+    if (roomT < 3.44) drawPreludeRoom(c, roomT, ambientT, W, H);
+    drawPreludeOutside(c, t, ambientT, W, H);
 
     if (preludeState.clock >= PRELUDE_DURATION) {
       finishPrelude(false);
@@ -2910,6 +3459,7 @@
     if (!preludeState.snow.length) buildPreludeSnow();
     if (!preludeState.santaSprite) preludeState.santaSprite = createPreludeSantaSprite();
     if (!preludeState.moonSprite) preludeState.moonSprite = createPreludeMoonSprite();
+    buildPreludeOutsideSnow();
     preludeState.trail.length = 0;
     preludeState.sparks.length = 0;
     preludeState.rings.length = 0;
@@ -2919,37 +3469,28 @@
     preludeState.trailCount = 0;
     preludeState.santa = null;
     preludeState.active = true;
-    // 加载原图角色贴纸：先等最多 0.9 秒；还没到就先把小屋画面放出来，前奏时钟会在屋里阶段等它一下。
+    // 角色贴纸在后台加载：开头先放 2 秒多的「屋外雪夜 → 推窗入屋」镜头，进屋时贴纸通常已经就绪；
+    // 万一还没好，前奏时钟会在入屋后 1.7 秒处稍作等待。
     preludeState.friendReady = false;
     preludeState.friendFailed = false;
     preludeState.clock = 0;
     const friend = new Image();
     friend.decoding = "async";
     preludeState.friendSprite = friend;
-    let begun = false;
-    const begin = () => {
-      if (begun || !state.preludeActive) return;
-      begun = true;
-      const now = performance.now();
-      preludeState.startTime = now;
-      preludeState.lastTime = now;
-      cancelAnimationFrame(preludeState.frameId);
-      preludeState.frameId = requestAnimationFrame(drawPreludeFrame);
-    };
     friend.onload = () => {
       preludeState.friendReady = true;
-      begin();
     };
     friend.onerror = () => {
       preludeState.friendFailed = true;
-      begin();
     };
     friend.src = "assets/prelude-friend.png?v=4";
-    if (friend.complete && friend.naturalWidth) {
-      preludeState.friendReady = true;
-      begin();
-    }
-    window.setTimeout(begin, 900);
+    if (friend.complete && friend.naturalWidth) preludeState.friendReady = true;
+    // 屋外镜头不需要等待角色贴纸，立刻开始播放
+    const now = performance.now();
+    preludeState.startTime = now;
+    preludeState.lastTime = now;
+    cancelAnimationFrame(preludeState.frameId);
+    preludeState.frameId = requestAnimationFrame(drawPreludeFrame);
   }
 
   // 开场前奏为强制完整观看，播放结束后才进入开场页（没有跳过入口）。
@@ -2971,8 +3512,12 @@
     const goingBack = nextStep < state.introStep;
     state.introStep = nextStep;
     intro.dataset.step = String(nextStep);
-    if (nextStep === 0) resumeCoverConfetti();
-    else pauseCoverConfetti();
+    if (nextStep === 0) {
+      resumeCoverConfetti();
+    } else {
+      pauseCoverConfetti();
+      finalizeSantaEgg();
+    }
 
     for (const page of introPageElements) {
       const pageStep = Number(page.dataset.introStep);
@@ -3957,6 +4502,7 @@
       showToast("这是一棵为你亮起的圣诞树");
     });
     santaHit.addEventListener("click", onSantaHit);
+    santaGift.addEventListener("click", onSantaGift);
   }
 
   // ————— 开场页 · 左右礼花筒撒花 & 山后的圣诞老人彩蛋 —————
@@ -4011,7 +4557,10 @@
     volleys: [],
     volleyIndex: 0,
     timers: new Set(),
-    sneakFrameId: 0
+    sneakFrameId: 0,
+    dust: [],
+    gift: null,
+    burst: null
   };
 
   function fitConfettiCanvas() {
@@ -4196,15 +4745,36 @@
     coverShowState.timers.add(timer);
   }
 
+  const coverDustSprite = (() => {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 64;
+    const c = sprite.getContext("2d");
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(238,232,218,.78)");
+    g.addColorStop(.45, "rgba(216,210,196,.44)");
+    g.addColorStop(1, "rgba(200,194,180,0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+    return sprite;
+  })();
+
   function setCoverStage(stage) {
     coverShowState.stage = stage;
     intro.dataset.santa = stage;
     santaHit.disabled = stage !== "peeking";
+    santaGift.disabled = stage !== "gift";
   }
 
   function stopSantaSneak() {
     cancelAnimationFrame(coverShowState.sneakFrameId);
     coverShowState.sneakFrameId = 0;
+  }
+
+  function stopCardBurst() {
+    if (coverShowState.burst) {
+      cancelAnimationFrame(coverShowState.burst.frameId);
+      coverShowState.burst = null;
+    }
   }
 
   function finishCoverConfetti() {
@@ -4236,16 +4806,18 @@
   function beginCoverShow() {
     if (coverShowState.stage !== "idle") return;
     intro.dataset.step = "0";
+    fitConfettiCanvas();
     if (reducedMotion) {
       setCoverStage("peeking");
       return;
     }
-    fitConfettiCanvas();
     coverShowState.pieceScale = clamp(coverShowState.width / 760, .8, 1.12);
     coverShowState.volleys = buildConfettiVolleys(coverShowState.width);
     coverShowState.volleyIndex = 0;
     coverShowState.time = 0;
     coverShowState.pieces.length = 0;
+    coverShowState.dust.length = 0;
+    coverShowState.gift = null;
     coverShowState.stage = "confetti";
     setCoverStage("confetti");
     resumeCoverConfetti();
@@ -4255,12 +4827,29 @@
     pauseCoverConfetti();
     clearCoverTimers();
     stopSantaSneak();
+    stopCardBurst();
     coverShowState.pieces.length = 0;
+    coverShowState.dust.length = 0;
     if (coverShowState.width) confettiCtx.clearRect(0, 0, coverShowState.width, coverShowState.height);
     if (santaEgg) santaEgg.style.transform = "";
+    if (santaGift) santaGift.classList.remove("is-landed");
   }
 
-  // 圣诞老人蹑手蹑脚溜走：水平位移由脚本驱动，并逐帧贴合山脊线，在峰谷之间一沉一浮地溜向左下角。
+  // 点击圣诞老人之后若离开封面页 / 进入圣诞树：立刻收尾，圣诞老人与礼物永久消失
+  function finalizeSantaEgg() {
+    const stage = coverShowState.stage;
+    if (stage !== "emerging" && stage !== "leaving" && stage !== "gift" && stage !== "card" && stage !== "burst") return;
+    clearCoverTimers();
+    stopSantaSneak();
+    stopCardBurst();
+    coverShowState.dust.length = 0;
+    if (coverShowState.width) confettiCtx.clearRect(0, 0, coverShowState.width, coverShowState.height);
+    if (santaGift) santaGift.classList.remove("is-landed");
+    setCoverStage("done");
+  }
+
+  // 圣诞老人蹑手蹑脚溜走：水平位移由脚本驱动，逐帧贴合山脊线一沉一浮地溜向左下角；
+  // 脚边持续扬起尘土烟团，半路从礼物袋里颠落一只礼物盒，弹跳几下停在山脚下。
   function startSantaSneak() {
     stopSantaSneak();
     const egg = santaEgg;
@@ -4269,13 +4858,44 @@
     const eggRect = egg.getBoundingClientRect();
     const mountains = intro.querySelector(".mountains");
     const stageRect = mountains.getBoundingClientRect();
+    const viewW = coverShowState.width;
+    const viewH = coverShowState.height;
     const startCenterX = eggRect.left + eggRect.width / 2;
     const baseFeetY = eggRect.top + eggRect.height * (217 / 220);
     const travel = startCenterX + eggRect.width * .75;
-    const duration = reducedMotion ? 1.2 : 2.9;
+    const duration = reducedMotion ? 1.2 : 3.1;
+    const groundY = stageRect.bottom + clamp(viewH * .03, 16, 40);
     const startedAt = performance.now();
+    let lastFrameAt = startedAt;
+    let dustAcc = 0;
+    let prevFraction = 0;
+    coverShowState.dust.length = 0;
+    coverShowState.gift = { state: "carried", x: 0, y: 0, vx: 0, vy: 0, rot: 0, rotV: 0, groundY, bounces: 0, restY: 0, size: 0, settled: false };
+    const gift = coverShowState.gift;
+
+    const spawnDust = (x, y, amount, strength) => {
+      for (let i = 0; i < amount; i += 1) {
+        coverShowState.dust.push({
+          x: x + (random() - .5) * strength * .6,
+          y: y + (random() - .5) * strength * .3,
+          vx: (random() - .35) * strength * 22,
+          vy: -(8 + random() * 22) * (strength / 14),
+          size: (6 + random() * 7) * (strength / 14),
+          grow: 24 + random() * 26,
+          age: 0,
+          life: .5 + random() * .45,
+          alpha: .5 + random() * .25
+        });
+      }
+    };
+    const paintGift = () => {
+      santaGift.style.transform = `translate3d(${(gift.x - gift.size / 2).toFixed(1)}px, ${(gift.y - gift.size / 2).toFixed(1)}px, 0) rotate(${gift.rot.toFixed(1)}deg)`;
+    };
+
     const step = now => {
       if (coverShowState.stage !== "leaving") return;
+      const dt = Math.min(.05, Math.max(.001, (now - lastFrameAt) / 1000));
+      lastFrameAt = now;
       const progress = clamp((now - startedAt) / (duration * 1000), 0, 1);
       let fraction;
       if (progress < .14) {
@@ -4294,10 +4914,95 @@
       const ridgeY = mountainRidgeY(centerX / stageRect.width * 1440) / 360 * stageRect.height + stageRect.top;
       const targetFeetY = ridgeY + 12;
       const offsetY = clamp(targetFeetY - baseFeetY, -stageRect.height * .5, stageRect.height * .5);
-      egg.style.transform = `translate3d(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0)`;
-      if (progress >= 1) {
+      if (progress < 1) egg.style.transform = `translate3d(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0)`;
+      const feetScreenY = baseFeetY + offsetY;
+      const movedThisFrame = Math.abs(fraction - prevFraction);
+      prevFraction = fraction;
+
+      // 尘土：走动时脚边持续扬起
+      if (progress < .98 && movedThisFrame > .0004) {
+        dustAcc += dt;
+        while (dustAcc >= .055) {
+          dustAcc -= .055;
+          spawnDust(centerX - eggRect.width * .12, feetScreenY + 4, 1 + (random() < .45 ? 1 : 0), 14);
+        }
+      }
+
+      // 半路从礼物袋里掉出礼物盒
+      if (gift.state === "carried" && progress >= .42) {
+        const size = santaGift.offsetWidth || 56;
+        gift.size = size;
+        gift.restY = groundY - size * .42;
+        gift.state = "falling";
+        gift.x = centerX + eggRect.width * .2;
+        gift.y = feetScreenY - eggRect.height * .42;
+        gift.vx = -viewW * .075;
+        gift.vy = -viewH * .2;
+        gift.rot = -8;
+        gift.rotV = -250;
+        santaGift.classList.remove("is-landed");
+      }
+      if (gift.state === "falling") {
+        gift.vy += viewH * 2.3 * dt;
+        gift.x += gift.vx * dt;
+        gift.y += gift.vy * dt;
+        gift.rot += gift.rotV * dt;
+        if (gift.y >= gift.restY && gift.vy > 0) {
+          gift.y = gift.restY;
+          if (gift.bounces < 2 && gift.vy > viewH * .12) {
+            gift.bounces += 1;
+            gift.vy = -gift.vy * .42;
+            gift.vx *= .5;
+            gift.rotV *= .6;
+            spawnDust(gift.x, groundY - 4, 4, 20);
+          } else {
+            gift.state = "landed";
+            gift.vx = 0;
+            gift.vy = 0;
+            spawnDust(gift.x, groundY - 4, 5, 22);
+          }
+        }
+        paintGift();
+        santaGift.style.opacity = "1";
+      } else if (gift.state === "landed" && !gift.settled) {
+        // 停稳后把盒子轻轻扶正
+        gift.rot += (-7 - gift.rot) * Math.min(1, dt * 9);
+        if (Math.abs(gift.rot + 7) < 1.5) {
+          gift.rot = -7;
+          gift.settled = true;
+        }
+        paintGift();
+      }
+
+      // 画尘土（复用封面撒花画布）
+      const ctx = confettiCtx;
+      ctx.clearRect(0, 0, viewW, viewH);
+      const dust = coverShowState.dust;
+      for (let i = dust.length - 1; i >= 0; i -= 1) {
+        const puff = dust[i];
+        puff.age += dt;
+        if (puff.age >= puff.life) {
+          dust.splice(i, 1);
+          continue;
+        }
+        const k = puff.age / puff.life;
+        puff.x += puff.vx * dt;
+        puff.y += puff.vy * dt;
+        puff.vx *= Math.exp(-1.6 * dt);
+        puff.vy *= Math.exp(-1.4 * dt);
+        const size = puff.size + puff.grow * k;
+        ctx.globalAlpha = Math.max(0, (1 - k) * (1 - k) * puff.alpha * 1.3);
+        ctx.drawImage(coverDustSprite, puff.x - size, puff.y - size, size * 2, size * 2);
+      }
+      ctx.globalAlpha = 1;
+
+      if (progress >= 1 && gift.state === "landed" && gift.settled && dust.length === 0) {
+        ctx.clearRect(0, 0, viewW, viewH);
         coverShowState.sneakFrameId = 0;
-        setCoverStage("gone");
+        paintGift();
+        santaGift.style.opacity = "";
+        santaGift.classList.add("is-landed");
+        setCoverStage("gift");
         return;
       }
       coverShowState.sneakFrameId = requestAnimationFrame(step);
@@ -4309,16 +5014,138 @@
     if (coverShowState.stage !== "peeking") return;
     if (state.phase !== "intro" || state.introStep !== 0) return;
     clearCoverTimers();
+    playChime("open");
     if (reducedMotion) {
-      setCoverStage("gone");
+      const size = santaGift.offsetWidth || 56;
+      const stageRect = intro.querySelector(".mountains").getBoundingClientRect();
+      const groundY = stageRect.bottom + clamp(coverShowState.height * .03, 16, 40);
+      const x = coverShowState.width * .52;
+      const y = groundY - size * .42;
+      santaGift.style.transform = `translate3d(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px, 0) rotate(-7deg)`;
+      santaGift.classList.add("is-landed");
+      setCoverStage("gift");
       return;
     }
-    playChime("open");
     setCoverStage("emerging");
     scheduleCoverTask(() => {
       setCoverStage("leaving");
       startSantaSneak();
     }, 760);
+  }
+
+  function onSantaGift() {
+    if (coverShowState.stage !== "gift") return;
+    if (state.phase !== "intro" || state.introStep !== 0) return;
+    clearCoverTimers();
+    setCoverStage("card");
+    playChime("memory");
+    scheduleCoverTask(() => {
+      if (coverShowState.stage === "card") startCardBurst();
+    }, reducedMotion ? 240 : 2200);
+  }
+
+  // 卡片炸开消散：纸片与金箔四散飞出、被重力拉下并淡出
+  function startCardBurst() {
+    if (coverShowState.stage !== "card") return;
+    const card = santaCard.querySelector(".santa-card");
+    const rect = card.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    setCoverStage("burst");
+    const viewW = coverShowState.width;
+    const viewH = coverShowState.height;
+    const pieces = [];
+    if (!reducedMotion) {
+      playChime("expand");
+      const colors = [[255, 244, 214], [255, 214, 128], [214, 72, 62], [240, 180, 84], [47, 138, 104], [255, 250, 238], [255, 170, 120], [243, 196, 85]];
+      for (let i = 0; i < 74; i += 1) {
+        const angle = random() * TAU;
+        const speed = viewW * .34 * (.3 + random() * 1.0);
+        const w = Math.max(6, rect.width * .07) * (.55 + random() * .85);
+        pieces.push({
+          x: cx + (random() - .5) * rect.width * .78,
+          y: cy + (random() - .5) * rect.height * .78,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed * .82 - viewH * .06,
+          w,
+          h: w * (.42 + random() * .55),
+          rgb: colors[Math.floor(random() * colors.length)],
+          rot: random() * TAU,
+          rotV: (random() - .5) * 12,
+          flip: random() * TAU,
+          flipV: 5 + random() * 10,
+          age: 0,
+          life: .75 + random() * .5
+        });
+      }
+      coverShowState.burst = { pieces, flash: { age: 0, life: .28 }, frameId: 0, lastTime: 0 };
+    }
+    if (!pieces.length) {
+      finishCardBurst();
+      return;
+    }
+    const step = now => {
+      const burst = coverShowState.burst;
+      if (!burst) return;
+      const dt = Math.min(.05, Math.max(.001, burst.lastTime ? (now - burst.lastTime) / 1000 : .016));
+      burst.lastTime = now;
+      const ctx = confettiCtx;
+      ctx.clearRect(0, 0, viewW, viewH);
+      burst.flash.age += dt;
+      if (burst.flash.age < burst.flash.life) {
+        const k = burst.flash.age / burst.flash.life;
+        const radius = rect.width * (.35 + k * .55);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = (1 - k) * (1 - k) * .8;
+        const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+        glow.addColorStop(0, "rgba(255,252,236,.95)");
+        glow.addColorStop(.4, "rgba(255,220,150,.5)");
+        glow.addColorStop(1, "rgba(255,190,100,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+      let alive = 0;
+      for (const p of pieces) {
+        p.age += dt;
+        if (p.age >= p.life) continue;
+        alive += 1;
+        const damp = Math.exp(-1.9 * dt);
+        p.vx *= damp;
+        p.vy = p.vy * damp + viewH * 1.35 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.rotV * dt;
+        p.flip += p.flipV * dt;
+        const k = p.age / p.life;
+        const flip = Math.cos(p.flip);
+        const squeeze = Math.max(.14, Math.abs(flip));
+        const shade = flip < 0 ? .66 : .92 + .14 * squeeze;
+        ctx.save();
+        ctx.globalAlpha = k < .55 ? 1 : Math.pow(1 - (k - .55) / .45, 1.3);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.scale(1, squeeze);
+        ctx.fillStyle = `rgb(${Math.round(p.rgb[0] * shade)},${Math.round(p.rgb[1] * shade)},${Math.round(p.rgb[2] * shade)})`;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      if (alive === 0 && burst.flash.age >= burst.flash.life) {
+        finishCardBurst();
+        return;
+      }
+      burst.frameId = requestAnimationFrame(step);
+    };
+    coverShowState.burst.frameId = requestAnimationFrame(step);
+  }
+
+  function finishCardBurst() {
+    stopCardBurst();
+    if (coverShowState.width) confettiCtx.clearRect(0, 0, coverShowState.width, coverShowState.height);
+    setCoverStage("done");
   }
 
   // ————— 主循环 · 星空夜景与写实烟花 —————
