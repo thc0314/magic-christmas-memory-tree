@@ -2105,20 +2105,39 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
 }
 
 /* —————— 开场页彩蛋：山后的圣诞老人 —————— */
-.santa-stage {
+/* 山前雪丘与藏在后面的圣诞老人（位于山脉图层之上、开场页文字与撒花画布之下） */
+.santa-peek-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity .3s ease;
+}
+.santa-peek-clip {
   position: absolute;
   left: 0; right: 0;
-  bottom: 21%;
-  height: 37%;
+  bottom: 16.5%;
+  height: min(260px, 36vh);
   overflow: hidden;
   pointer-events: none;
-  transition: opacity .4s ease;
 }
+.santa-mound {
+  --mound-w: clamp(150px, 16.5vw, 224px);
+  --mound-h: clamp(112px, 11.5vw, 160px);
+  position: absolute;
+  left: 63.2%;
+  bottom: 16.5%;
+  width: var(--mound-w);
+  height: var(--mound-h);
+  margin-left: calc(var(--mound-w) / -2);
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(0, 8, 8, .35));
+}
+.santa-mound svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .santa-egg {
   --santa-w: clamp(86px, 11vw, 116px);
   position: absolute;
   left: 63.2%;
-  bottom: calc(61.94% - 16px);
+  bottom: 0;
   width: var(--santa-w);
   height: calc(var(--santa-w) * 220 / 170);
   margin-left: calc(var(--santa-w) / -2);
@@ -2133,79 +2152,81 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
 }
 .santa-svg { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 100%; }
 .santa-eye { transform-box: fill-box; transform-origin: center; }
-.intro:not([data-step="0"]) .santa-stage { opacity: 0; }
-.intro[data-santa="gift"] .santa-stage,
-.intro[data-santa="card"] .santa-stage,
-.intro[data-santa="burst"] .santa-stage,
-.intro[data-santa="done"] .santa-stage { opacity: 0; transition: opacity .3s ease; }
+.intro:not([data-step="0"]) .santa-peek-layer { opacity: 0; }
+.intro[data-santa="gift"] .santa-peek-layer,
+.intro[data-santa="card"] .santa-peek-layer,
+.intro[data-santa="burst"] .santa-peek-layer,
+.intro[data-santa="done"] .santa-peek-layer { opacity: 0; }
 
-/* 撒完花后：圣诞老人躲在右侧山峰后面，反复探出头来左右张望（表示这里可以点） */
+/* 撒完花后：圣诞老人躲在雪丘后面，从雪丘左右两侧轮流探出身来张望（身体随探头方向探出、倾斜、起伏，再缩回去） */
 .intro[data-santa="peeking"] .santa-figure {
-  transform: translateY(33%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 50%, rgba(0, 0, 0, .5) 56%, transparent 63%);
-  mask-image: linear-gradient(to bottom, #000 0, #000 50%, rgba(0, 0, 0, .5) 56%, transparent 63%);
-  animation: santaPeekLoop 5.8s ease-in-out infinite;
+  transform: translate(-100%, 2px) rotate(-10deg);
+  animation: santaPeekSides 5.6s cubic-bezier(.37, .01, .3, 1) infinite;
 }
-@keyframes santaPeekLoop {
-  0%, 4% { transform: translateY(104%); }
-  12% { transform: translateY(28%); }
-  16%, 30% { transform: translateY(33%); }
-  37% { transform: translateY(104%); }
-  56% { transform: translateY(104%); }
-  64% { transform: translateY(29%); }
-  68%, 84% { transform: translateY(35%); }
-  91%, 100% { transform: translateY(104%); }
+@keyframes santaPeekSides {
+  0%, 4% { transform: translate(0, 14px) rotate(0deg); }
+  13% { transform: translate(-108%, -1px) rotate(-13deg); }
+  17% { transform: translate(-100%, 2px) rotate(-10deg); }
+  24% { transform: translate(-102%, -2px) rotate(-12deg); }
+  29% { transform: translate(-100%, 4px) rotate(-8.5deg); }
+  36% { transform: translate(0, 14px) rotate(0deg); }
+  48% { transform: translate(0, 15px) rotate(0deg); }
+  58% { transform: translate(108%, -1px) rotate(13deg); }
+  62% { transform: translate(100%, 2px) rotate(10deg); }
+  69% { transform: translate(102%, -2px) rotate(12deg); }
+  74% { transform: translate(100%, 4px) rotate(8.5deg); }
+  81%, 100% { transform: translate(0, 14px) rotate(0deg); }
 }
-.intro[data-santa="peeking"] .santa-svg { animation: santaLookAround 5.8s ease-in-out infinite; }
-@keyframes santaLookAround {
-  0%, 12% { transform: translateY(0) rotate(0deg); }
-  16%, 19% { transform: translateY(-3px) rotate(-7deg); }
-  23%, 26% { transform: translateY(-2px) rotate(6deg); }
-  29%, 31% { transform: translateY(-2px) rotate(7deg); }
-  37%, 64% { transform: translateY(0) rotate(0deg); }
-  68%, 71% { transform: translateY(-3px) rotate(7deg); }
-  75%, 78% { transform: translateY(-2px) rotate(-6deg); }
-  81%, 84% { transform: translateY(-2px) rotate(-7deg); }
-  91%, 100% { transform: translateY(0) rotate(0deg); }
-}
-.intro[data-santa="peeking"] .santa-eye { animation: santaBlink 2.9s ease-in-out .8s infinite; }
-@keyframes santaBlink {
-  0%, 90%, 100% { transform: scaleY(1); }
-  93%, 96% { transform: scaleY(.1); }
+.intro[data-santa="peeking"] .santa-eye { animation: santaEyeLook 5.8s ease-in-out infinite; }
+@keyframes santaEyeLook {
+  0%, 8% { transform: translate(0, 0) scaleY(1); }
+  14%, 21% { transform: translate(-1.8px, 0) scaleY(1); }
+  23% { transform: translate(-1.8px, 0) scaleY(.12); }
+  25%, 28% { transform: translate(-1.8px, 0) scaleY(1); }
+  35%, 53% { transform: translate(0, 0) scaleY(1); }
+  59%, 66% { transform: translate(1.8px, 0) scaleY(1); }
+  68% { transform: translate(1.8px, 0) scaleY(.12); }
+  70%, 73% { transform: translate(1.8px, 0) scaleY(1); }
+  80%, 100% { transform: translate(0, 0) scaleY(1); }
 }
 
-/* 点击后：从山后蹦出来 */
-.intro[data-santa="emerging"] .santa-figure {
-  transform: translateY(0);
-  transition-duration: .56s;
-  transition-timing-function: cubic-bezier(.2, 1.45, .35, 1);
+/* 点击后：圣诞老人从山后一跃而出，跳到山前雪地上（前景图层，位于山脉之上、不再被山遮住） */
+.santa-front-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity .3s ease;
 }
-.intro[data-santa="emerging"] .santa-svg { animation: santaPop .74s cubic-bezier(.25, .9, .35, 1) both; }
-@keyframes santaPop {
-  0% { transform: translateY(14px) scale(1.06, .9) rotate(0deg); }
-  36% { transform: translateY(-34px) scale(.95, 1.07) rotate(-5deg); }
-  60% { transform: translateY(-10px) scale(1.03, .97) rotate(4deg); }
-  80% { transform: translateY(3px) scale(1.01, .99) rotate(-1deg); }
-  100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+.santa-front-layer .santa-egg {
+  left: 0; top: 0; bottom: auto;
+  margin-left: 0;
+  transform-origin: 50% 50%;
 }
-
-/* 扛着礼物蹑手蹑脚溜走（水平位移由脚本沿山脊线逐帧驱动，脚边尘土由画布绘制） */
-.intro[data-santa="leaving"] .santa-figure { transform: translateY(0); transition: none; }
-.intro[data-santa="leaving"] .santa-svg { animation: santaTiptoe .3s ease-in-out infinite alternate; }
-@keyframes santaTiptoe {
-  from { transform: translateY(0) rotate(-3.5deg); }
-  to { transform: translateY(-8px) rotate(3.5deg); }
+.santa-front-layer .santa-figure {
+  transform: none;
+  transition: none;
+  animation: none;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
-.intro[data-santa="leaving"] .santa-leg { transform-box: fill-box; transform-origin: 50% 0%; }
-.intro[data-santa="leaving"] .santa-leg-l { animation: santaLegL .3s ease-in-out infinite alternate; }
-.intro[data-santa="leaving"] .santa-leg-r { animation: santaLegR .3s ease-in-out infinite alternate; }
+.santa-front-layer .santa-svg { animation: none !important; }
+.intro[data-santa="gift"] .santa-front-layer,
+.intro[data-santa="card"] .santa-front-layer,
+.intro[data-santa="burst"] .santa-front-layer,
+.intro[data-santa="done"] .santa-front-layer { opacity: 0; }
+.intro:not([data-step="0"]) .santa-front-layer { opacity: 0; }
+.santa-front-layer .santa-leg { transform-box: fill-box; transform-origin: 50% 0%; }
+.santa-front-layer.is-running .santa-leg-l { animation: santaLegL .26s ease-in-out infinite alternate; }
+.santa-front-layer.is-running .santa-leg-r { animation: santaLegR .26s ease-in-out infinite alternate; }
 @keyframes santaLegL {
-  from { transform: rotate(-14deg) translateY(-2px); }
-  to { transform: rotate(12deg); }
+  from { transform: rotate(-16deg) translateY(-2px); }
+  to { transform: rotate(14deg); }
 }
 @keyframes santaLegR {
-  from { transform: rotate(12deg); }
-  to { transform: rotate(-14deg) translateY(-2px); }
+  from { transform: rotate(14deg); }
+  to { transform: rotate(-16deg) translateY(-2px); }
 }
 
 /* 撒花画布与可点击的圣诞老人（点一下即可触发） */
@@ -2217,9 +2238,9 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
   pointer-events: none;
 }
 .santa-hit {
-  --hit-size: clamp(108px, 17vh, 152px);
+  --hit-size: clamp(196px, 34vh, 310px);
   position: absolute;
-  left: 63.2%; top: 52%;
+  left: 63.2%; top: 71.5%;
   z-index: 6;
   width: var(--hit-size); height: var(--hit-size);
   margin: calc(var(--hit-size) / -2) 0 0 calc(var(--hit-size) / -2);
@@ -2238,7 +2259,7 @@ kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 2px 5px; b
 .santa-hit:active { transform: scale(.94); }
 .santa-hit:focus-visible { outline: 2px solid rgba(255, 228, 161, .85); outline-offset: 3px; }
 .santa-hint {
-  position: absolute; right: 6%; top: 6%;
+  position: absolute; left: 50%; top: 38%; margin-left: 14px;
   color: #ffe6a3;
   font-family: Georgia, serif;
   font-size: 15px; line-height: 1;

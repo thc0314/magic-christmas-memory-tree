@@ -34,6 +34,7 @@
   const santaEgg = $("#santaEgg");
   const santaGift = $("#santaGift");
   const santaCard = $("#santaCard");
+  const santaFrontLayer = $("#santaFrontLayer");
   const starCtx = starCanvas.getContext("2d");
   const treeCtx = treeCanvas.getContext("2d");
   const fireworksCtx = fireworksCanvas.getContext("2d");
@@ -4768,6 +4769,7 @@
   function stopSantaSneak() {
     cancelAnimationFrame(coverShowState.sneakFrameId);
     coverShowState.sneakFrameId = 0;
+    if (santaFrontLayer) santaFrontLayer.classList.remove("is-running");
   }
 
   function stopCardBurst() {
@@ -4848,29 +4850,54 @@
     setCoverStage("done");
   }
 
-  // 圣诞老人蹑手蹑脚溜走：水平位移由脚本驱动，逐帧贴合山脊线一沉一浮地溜向左下角；
-  // 脚边持续扬起尘土烟团，半路从礼物袋里颠落一只礼物盒，弹跳几下停在山脚下。
-  function startSantaSneak() {
+  // 点击后：圣诞老人从山后一跃而出，跳到山前雪地上，再扛着礼物袋蹑手蹑脚溜向左下角。
+  // 弧线跳跃、落地缓冲、张望、碎步起伏与水平位移由同一段 rAF 逐帧平滑驱动；脚边持续扬起尘土烟团，半路颠落礼物盒。
+  function startSantaFrontRun() {
     stopSantaSneak();
     const egg = santaEgg;
     const figure = egg.querySelector(".santa-figure");
-    if (figure) figure.style.transition = "none";
-    const eggRect = egg.getBoundingClientRect();
     const mountains = intro.querySelector(".mountains");
     const stageRect = mountains.getBoundingClientRect();
     const viewW = coverShowState.width;
     const viewH = coverShowState.height;
-    const startCenterX = eggRect.left + eggRect.width / 2;
-    const baseFeetY = eggRect.top + eggRect.height * (217 / 220);
-    const travel = startCenterX + eggRect.width * .75;
-    const duration = reducedMotion ? 1.2 : 3.1;
-    const groundY = stageRect.bottom + clamp(viewH * .03, 16, 40);
+    // 记录山后探头时的当前姿态（屏幕位置 / 倾角），前台从同一位置接着跳出来
+    const figRect = figure.getBoundingClientRect();
+    const eggLayout = egg.getBoundingClientRect();
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(figure).transform);
+    const eggW = egg.offsetWidth;
+    const eggH = egg.offsetHeight;
+    let startRot = Math.atan2(matrix.b, matrix.a) * 180 / Math.PI;
+    let startCx = figRect.left + figRect.width / 2;
+    let startCy = figRect.top + figRect.height / 2;
+    // 若点按时他正好缩在雪丘后面，就从雪丘顶后方起跳，而不是从雪丘底部冒出来
+    if (matrix.f > eggH * .06) {
+      const moundRect = intro.querySelector(".santa-mound").getBoundingClientRect();
+      startCx = moundRect.left + moundRect.width / 2;
+      startCy = moundRect.top - eggH * .32;
+      startRot = -8;
+    }
+    // 山前雪地落点
+    const landScale = viewW < 700 ? 1.14 : 1.1;
+    const landX = viewW * (viewW < 700 ? .56 : .585);
+    const groundY = viewH * .813;
+    const landCy = groundY - eggH * landScale * .5;
+    const jumpH = viewH * .115;
+    const exitX = -eggW * 1.1;
+    const giftGroundY = groundY + viewH * .03;
+    const LEAP = .92;
+    const PAUSE = .44;
+    const RUN = 2.6;
+
+    setCoverStage("emerging");
+    santaFrontLayer.appendChild(egg);
+    egg.style.opacity = "1";
     const startedAt = performance.now();
     let lastFrameAt = startedAt;
     let dustAcc = 0;
-    let prevFraction = 0;
+    let landDustDone = false;
+    let runStarted = false;
     coverShowState.dust.length = 0;
-    coverShowState.gift = { state: "carried", x: 0, y: 0, vx: 0, vy: 0, rot: 0, rotV: 0, groundY, bounces: 0, restY: 0, size: 0, settled: false };
+    coverShowState.gift = { state: "carried", x: 0, y: 0, vx: 0, vy: 0, rot: 0, rotV: 0, groundY: giftGroundY, bounces: 0, restY: 0, size: 0, settled: false };
     const gift = coverShowState.gift;
 
     const spawnDust = (x, y, amount, strength) => {
@@ -4888,59 +4915,86 @@
         });
       }
     };
+    const paintEgg = (cx, cy, rot, sx, sy) => {
+      egg.style.transform = `translate3d(${(cx - eggW / 2).toFixed(2)}px, ${(cy - eggH / 2).toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+    };
     const paintGift = () => {
       santaGift.style.transform = `translate3d(${(gift.x - gift.size / 2).toFixed(1)}px, ${(gift.y - gift.size / 2).toFixed(1)}px, 0) rotate(${gift.rot.toFixed(1)}deg)`;
     };
 
+    // 起跳瞬间脚下也扬起一点尘土
+    spawnDust(startCx, startCy + eggH * .38, 4, 18);
+
     const step = now => {
-      if (coverShowState.stage !== "leaving") return;
+      if (coverShowState.stage !== "emerging" && coverShowState.stage !== "leaving") return;
       const dt = Math.min(.05, Math.max(.001, (now - lastFrameAt) / 1000));
       lastFrameAt = now;
-      const progress = clamp((now - startedAt) / (duration * 1000), 0, 1);
-      let fraction;
-      if (progress < .14) {
-        // 先悄悄迈出一小步
-        fraction = .05 * (1 - Math.pow(1 - progress / .14, 2));
-      } else if (progress < .26) {
-        // 停一下，左右张望
-        fraction = .05;
-      } else {
-        // 被发现了似的越溜越快
-        const run = clamp((progress - .26) / .74, 0, 1);
-        fraction = .05 + .95 * Math.pow(run, 2.05);
-      }
-      const offsetX = -travel * fraction;
-      const centerX = startCenterX + offsetX;
-      const ridgeY = mountainRidgeY(centerX / stageRect.width * 1440) / 360 * stageRect.height + stageRect.top;
-      const targetFeetY = ridgeY + 12;
-      const offsetY = clamp(targetFeetY - baseFeetY, -stageRect.height * .5, stageRect.height * .5);
-      if (progress < 1) egg.style.transform = `translate3d(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0)`;
-      const feetScreenY = baseFeetY + offsetY;
-      const movedThisFrame = Math.abs(fraction - prevFraction);
-      prevFraction = fraction;
-
-      // 尘土：走动时脚边持续扬起
-      if (progress < .98 && movedThisFrame > .0004) {
-        dustAcc += dt;
-        while (dustAcc >= .055) {
-          dustAcc -= .055;
-          spawnDust(centerX - eggRect.width * .12, feetScreenY + 4, 1 + (random() < .45 ? 1 : 0), 14);
+      const elapsed = (now - startedAt) / 1000;
+      if (elapsed < LEAP) {
+        // ① 跃出：从山后探头处跃起，划一道弧线跳到山前雪地，落地途中慢慢放大到前景比例
+        const p = clamp(elapsed / LEAP, 0, 1);
+        const easeX = p * p * (3 - 2 * p);
+        const cx = lerp(startCx, landX, easeX);
+        const cy = lerp(startCy, landCy, p) - Math.sin(Math.PI * p) * jumpH;
+        const sc = 1 + (landScale - 1) * easeX + Math.sin(Math.PI * p) * .09;
+        const rot = lerp(startRot, 0, p) + Math.sin(p * Math.PI * 2) * 9 * (1 - p * .4);
+        paintEgg(cx, cy, rot, sc, sc);
+      } else if (elapsed < LEAP + PAUSE) {
+        // ② 落地缓冲：压扁回弹，顺势左右瞄一眼
+        const q = (elapsed - LEAP) / PAUSE;
+        if (!landDustDone) {
+          landDustDone = true;
+          setCoverStage("leaving");
+          spawnDust(landX - eggW * .05, groundY - 2, 6, 22);
+          spawnDust(landX + eggW * .24, groundY - 2, 3, 16);
         }
-      }
-
-      // 半路从礼物袋里掉出礼物盒
-      if (gift.state === "carried" && progress >= .42) {
-        const size = santaGift.offsetWidth || 56;
-        gift.size = size;
-        gift.restY = groundY - size * .42;
-        gift.state = "falling";
-        gift.x = centerX + eggRect.width * .2;
-        gift.y = feetScreenY - eggRect.height * .42;
-        gift.vx = -viewW * .075;
-        gift.vy = -viewH * .2;
-        gift.rot = -8;
-        gift.rotV = -250;
-        santaGift.classList.remove("is-landed");
+        const settle = Math.sin(Math.min(1, q * 2.5) * Math.PI);
+        const sy = landScale * (1 - .13 * settle);
+        const sx = landScale * (1 + .09 * settle);
+        const look = Math.sin(q * TAU) * 9 * (1 - clamp((q - .8) / .2, 0, 1));
+        paintEgg(landX, landCy + (landScale - sy) * eggH * .5, look, sx, sy);
+      } else {
+        // ③ 蹑手蹑脚溜向左下角：沿山前雪地的一条平滑小径，越溜越快，带碎步起伏与左右摇摆
+        const tRun = elapsed - LEAP - PAUSE;
+        const p = clamp(tRun / RUN, 0, 1);
+        if (!runStarted) {
+          runStarted = true;
+          santaFrontLayer.classList.add("is-running");
+        }
+        const cx = lerp(landX, exitX, Math.pow(p, 1.8));
+        const speedN = Math.pow(p, .8);
+        const ph = tRun * 17.5;
+        const hop = Math.abs(Math.sin(ph));
+        const slope = Math.sin((cx / viewW) * 4.6 + .9) * viewH * .007 * smoothstep(0, .18, p);
+        const feetY = groundY + slope - hop * viewH * .017 * (.45 + .55 * speedN);
+        const cy = feetY - eggH * landScale * .5;
+        const rot = Math.sin(ph) * 7.5 * (.5 + .5 * speedN) - 5 * speedN;
+        const sy = landScale * (1 + hop * .025 * speedN);
+        const sx = landScale * (1 - hop * .012 * speedN);
+        if (p < 1) paintEgg(cx, cy, rot, sx, sy);
+        else egg.style.opacity = "0";
+        // 尘土：走动时脚边持续扬起
+        if (p < .97 && speedN > .12) {
+          dustAcc += dt;
+          while (dustAcc >= .058) {
+            dustAcc -= .058;
+            spawnDust(cx - eggW * .2, feetY + 2, 1 + (random() < .4 ? 1 : 0), 13 + speedN * 6);
+          }
+        }
+        // 半路从礼物袋里掉出礼物盒
+        if (gift.state === "carried" && p >= .34) {
+          const size = santaGift.offsetWidth || 56;
+          gift.size = size;
+          gift.restY = giftGroundY - size * .42;
+          gift.state = "falling";
+          gift.x = cx + eggW * .24 * landScale;
+          gift.y = feetY - eggH * .44 * landScale;
+          gift.vx = -viewW * .07;
+          gift.vy = -viewH * .2;
+          gift.rot = -8;
+          gift.rotV = -250;
+          santaGift.classList.remove("is-landed");
+        }
       }
       if (gift.state === "falling") {
         gift.vy += viewH * 2.3 * dt;
@@ -4954,12 +5008,12 @@
             gift.vy = -gift.vy * .42;
             gift.vx *= .5;
             gift.rotV *= .6;
-            spawnDust(gift.x, groundY - 4, 4, 20);
+            spawnDust(gift.x, giftGroundY - 4, 4, 20);
           } else {
             gift.state = "landed";
             gift.vx = 0;
             gift.vy = 0;
-            spawnDust(gift.x, groundY - 4, 5, 22);
+            spawnDust(gift.x, giftGroundY - 4, 5, 22);
           }
         }
         paintGift();
@@ -4974,7 +5028,7 @@
         paintGift();
       }
 
-      // 画尘土（复用封面撒花画布）
+      // 画尘土（复用封面撒花画布，位于前景圣诞老人下方、山脉上方）
       const ctx = confettiCtx;
       ctx.clearRect(0, 0, viewW, viewH);
       const dust = coverShowState.dust;
@@ -4996,9 +5050,12 @@
       }
       ctx.globalAlpha = 1;
 
-      if (progress >= 1 && gift.state === "landed" && gift.settled && dust.length === 0) {
+      const runDone = elapsed >= LEAP + PAUSE + RUN;
+      if (runDone && gift.state === "landed" && gift.settled && dust.length === 0) {
         ctx.clearRect(0, 0, viewW, viewH);
         coverShowState.sneakFrameId = 0;
+        santaFrontLayer.classList.remove("is-running");
+        egg.style.opacity = "0";
         paintGift();
         santaGift.style.opacity = "";
         santaGift.classList.add("is-landed");
@@ -5017,8 +5074,7 @@
     playChime("open");
     if (reducedMotion) {
       const size = santaGift.offsetWidth || 56;
-      const stageRect = intro.querySelector(".mountains").getBoundingClientRect();
-      const groundY = stageRect.bottom + clamp(coverShowState.height * .03, 16, 40);
+      const groundY = coverShowState.height * .813 + coverShowState.height * .03;
       const x = coverShowState.width * .52;
       const y = groundY - size * .42;
       santaGift.style.transform = `translate3d(${(x - size / 2).toFixed(1)}px, ${(y - size / 2).toFixed(1)}px, 0) rotate(-7deg)`;
@@ -5026,11 +5082,7 @@
       setCoverStage("gift");
       return;
     }
-    setCoverStage("emerging");
-    scheduleCoverTask(() => {
-      setCoverStage("leaving");
-      startSantaSneak();
-    }, 760);
+    startSantaFrontRun();
   }
 
   function onSantaGift() {
