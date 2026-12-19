@@ -82,6 +82,8 @@
   const aboutSheet = $("#aboutSheet");
   const toast = $("#toast");
   const soundBtn = $("#soundBtn");
+  const runnerBtn = $("#runnerBtn");
+  const runnerMode = $("#runnerMode");
   const introMessages = [
     "愿幸运都为你而来",
     "第一封祝福，愿你快乐一生",
@@ -246,7 +248,9 @@
     sound: true,
     wasExpandedBeforeGreeting: false,
     lastFocus: null,
-    preludeActive: false
+    preludeActive: false,
+    runnerOpen: false,
+    runner: null
   };
 
   const view = {
@@ -1103,6 +1107,24 @@
       [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((frequency, index) => {
         tone(frequency, index * .07, .8, .03, "triangle");
       });
+    }
+  }
+
+  function setSound(enabled) {
+    state.sound = !!enabled;
+    soundBtn.setAttribute("aria-pressed", String(state.sound));
+    soundBtn.querySelector("span").textContent = state.sound ? "声音" : "静音";
+    if (state.runner) state.runner.syncSound();
+  }
+
+  function toggleSound() {
+    setSound(!state.sound);
+    if (state.sound) {
+      ensureAudio();
+      playChime("memory");
+      resumeMusic();
+    } else {
+      stopMusic();
     }
   }
 
@@ -3805,7 +3827,7 @@
   }
 
   function openGreeting() {
-    if (state.greeting) return;
+    if (state.greeting || state.runnerOpen) return;
     state.wasExpandedBeforeGreeting = state.target > .5;
     state.greeting = true;
     app.dataset.greeting = "true";
@@ -4093,7 +4115,7 @@
   }
 
   function openGiftMode() {
-    if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen) return false;
+    if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen || state.runnerOpen) return false;
     state.giftOpen = true;
     app.dataset.gifts = "true";
     giftMode.setAttribute("aria-hidden", "false");
@@ -4251,6 +4273,7 @@
 
   // ————— 玩法说明 —————
   function openSheet() {
+    if (state.runnerOpen) return;
     state.sheetOpen = true;
     aboutSheet.classList.add("is-open");
     aboutSheet.setAttribute("aria-hidden", "false");
@@ -4263,6 +4286,34 @@
     aboutSheet.classList.remove("is-open");
     aboutSheet.setAttribute("aria-hidden", "true");
     $("#aboutBtn").focus({ preventScroll: true });
+  }
+
+  // ————— 抓住圣诞老人 · 跑酷 —————
+  function openRunner() {
+    if (state.phase !== "magic" || state.runnerOpen || !state.runner) return;
+    if (state.greeting || state.giftOpen || state.modalOpen || state.sheetOpen || state.wishComposerOpen) return;
+    state.runnerOpen = true;
+    app.dataset.runner = "true";
+    runnerMode.setAttribute("aria-hidden", "false");
+    playChime("memory");
+    state.runner.open();
+  }
+
+  function closeRunner(reason = "quit") {
+    if (!state.runnerOpen) return;
+    state.runnerOpen = false;
+    app.dataset.runner = "false";
+    runnerMode.setAttribute("aria-hidden", "true");
+    if (state.runner) state.runner.close();
+    positionWorldObjects(performance.now() / 1000);
+    resumeSceneLoop();
+    playChime("fold");
+    if (reason === "finished") {
+      showToast("抓到圣诞老人啦！礼物全部追回 · 圣诞快乐", 3600);
+    }
+    window.setTimeout(() => {
+      if (state.phase === "magic" && !state.runnerOpen) runnerBtn.focus({ preventScroll: true });
+    }, 140);
   }
 
   function updateMemoryCount() {
@@ -4282,7 +4333,7 @@
     const interactiveSelector = "button, input, [role='button'], .tree-hit, .memory-card, .greeting-mode, .memory-modal, .about-sheet";
 
     magicStage.addEventListener("pointerdown", event => {
-      if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen) return;
+      if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen || state.runnerOpen) return;
       if (event.target.closest(interactiveSelector)) return;
       pointerId = event.pointerId;
       startX = lastX = event.clientX;
@@ -4412,18 +4463,8 @@
     $("#sheetClose").addEventListener("click", closeSheet);
     $("#sheetBackdrop").addEventListener("click", closeSheet);
 
-    soundBtn.addEventListener("click", () => {
-      state.sound = !state.sound;
-      soundBtn.setAttribute("aria-pressed", String(state.sound));
-      soundBtn.querySelector("span").textContent = state.sound ? "声音" : "静音";
-      if (state.sound) {
-        ensureAudio();
-        playChime("memory");
-        resumeMusic();
-      } else {
-        stopMusic();
-      }
-    });
+    soundBtn.addEventListener("click", toggleSound);
+    runnerBtn.addEventListener("click", openRunner);
 
     // 自动播放被拦截时，任意一次点击 / 触摸 / 按键都立即解锁声音，前奏和开场页也从一开始就有音乐。
     ["pointerdown", "pointerup", "click", "touchstart", "touchend", "keydown", "mousedown"].forEach(type => {
@@ -4434,7 +4475,7 @@
       if (document.hidden) {
         stopMusic();
         if (audioContext && audioContext.state === "running") audioContext.suspend();
-      } else if (state.sound) {
+      } else if (state.sound && !(state.runnerOpen && state.runner && state.runner.isPaused())) {
         resumeMusic();
       }
     });
@@ -4458,6 +4499,11 @@
       const typing = tag === "INPUT" || tag === "TEXTAREA";
       if (state.preludeActive) {
         // 开场前奏为强制观看：播放期间的点击与按键都不会提前结束前奏。
+        return;
+      }
+      if (state.runnerOpen) {
+        // 跑酷游戏打开时，所有按键（含 Esc / 方向键 / 空格）都交给跑酷模块处理。
+        if (state.runner) state.runner.handleKey(event);
         return;
       }
       if (event.key === "Escape") {
@@ -4495,6 +4541,8 @@
           openGiftMode();
         } else if (event.key.toLowerCase() === "w") {
           openGreeting();
+        } else if (event.key.toLowerCase() === "r") {
+          openRunner();
         }
       }
     });
@@ -6609,8 +6657,8 @@
 
     const staticFinalScene = state.phase === "magic"
       && (greetingMode.classList.contains("is-merging") || greetingMode.classList.contains("is-final-wish"));
-    // 礼物层是不透明的整屏界面：打开时暂停舞台主循环，只保留轻量 CSS 动画，手机端更省电也更流畅。
-    if (staticFinalScene || state.giftOpen) {
+    // 礼物层与跑酷层都是不透明的整屏界面：打开时暂停舞台主循环，只保留各自的动画，手机端更省电也更流畅。
+    if (staticFinalScene || state.giftOpen || state.runnerOpen) {
       sceneLoopRunning = false;
       return;
     }
@@ -6633,6 +6681,18 @@
     renderGiftTray();
     setupDraggableCards();
     setupStageDrag();
+    if (window.CatchSantaRunner) {
+      state.runner = window.CatchSantaRunner.init({
+        getSound: () => state.sound,
+        toggleSound: () => toggleSound(),
+        tone,
+        playChime,
+        ensureAudio,
+        stopMusic,
+        resumeMusic,
+        onClose: reason => closeRunner(reason),
+      });
+    }
     bindEvents();
     updateMemoryCount();
     updateModeUI();

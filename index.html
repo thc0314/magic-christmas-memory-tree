@@ -29,11 +29,34 @@
   <meta itemprop="description" content="轻触展开一片绿色记忆星系，把回忆卡片、礼物和圣诞祝福送给特别的 TA。">
   <meta itemprop="image" content="https://thc0314.github.io/magic-christmas-memory-tree/share-cover-green.jpg">
   <link rel="preload" as="image" href="assets/prelude-friend.png?v=4">
-  <link rel="stylesheet" href="styles.css?v=20261219e">
+  <link rel="stylesheet" href="styles.css?v=catch-santa-1">
+  <link rel="stylesheet" href="runner.css?v=catch-santa-1">
   <noscript><style>#app[data-prelude="playing"] .intro { opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; } #app[data-prelude="playing"] .prelude { display: none !important; }</style></noscript>
 </head>
 <body>
   <main id="app" data-phase="intro" data-prelude="playing" data-expanded="false" data-greeting="false" data-dragging="false">
+    <!-- 复用的矢量小图标（圣诞老人 / 礼物） -->
+    <svg class="svg-sprite" aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden">
+      <defs>
+        <symbol id="ico-santa" viewBox="0 0 48 48">
+          <path d="M11 21c0-9 6-15 15-15 7 0 11 4 14 7 2 2 4 2 5 5-3 2-6 1-9-1-3-2-8-3-12-2-5 1-9 3-13 6Z" fill="#e5484d"/>
+          <rect x="8" y="19" width="34" height="7" rx="3.5" fill="#fff7ee"/>
+          <circle cx="43" cy="16" r="4.2" fill="#fff7ee"/>
+          <circle cx="24" cy="28" r="11.5" fill="#f8caa4"/>
+          <path d="M13 28c0 9 5 15 11 15s11-6 11-15c-2 4-6 6-11 6s-9-2-11-6Z" fill="#fcf8f1"/>
+          <circle cx="24" cy="29" r="3.4" fill="#ee8276"/>
+          <circle cx="18.5" cy="25.5" r="1.5" fill="#2a1a14"/><circle cx="29.5" cy="25.5" r="1.5" fill="#2a1a14"/>
+          <path d="M17 37c3 2 11 2 14 0" stroke="#d9c9b8" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        </symbol>
+        <symbol id="ico-gift" viewBox="0 0 32 32">
+          <rect x="5" y="13" width="22" height="15" rx="3" fill="#e5484d"/>
+          <rect x="3" y="9" width="26" height="7" rx="3" fill="#ff6a66"/>
+          <rect x="14" y="9" width="4" height="19" fill="#ffe08a"/>
+          <rect x="5" y="19" width="22" height="3.4" fill="#ffe08a"/>
+          <path d="M16 9c-3-5-9-4-8-1 1 2 5 2 8 1Zm0 0c3-5 9-4 8-1-1 2-5 2-8 1Z" fill="#ffe08a"/>
+        </symbol>
+      </defs>
+    </svg>
     <canvas id="starCanvas" aria-hidden="true"></canvas>
 
     <!-- 开场前奏：圣诞老人和驯鹿划过夜空，最后聚到一颗星再过渡到开场页 -->
@@ -369,6 +392,10 @@
           <span class="dock-icon">✦</span>
           <span>许个愿望</span>
         </button>
+        <button class="dock-button runner" id="runnerBtn" type="button" aria-label="抓住圣诞老人跑酷游戏">
+          <span class="dock-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#ico-santa"></use></svg></span>
+          <span>抓圣诞老人</span>
+        </button>
         <span class="dock-separator" aria-hidden="true"></span>
         <button class="icon-button" id="zoomOut" type="button" aria-label="缩小">−</button>
         <output class="zoom-value" id="zoomValue" aria-label="大小">100%</output>
@@ -422,6 +449,109 @@
         <p class="gift-complete" id="giftComplete">✦ 五份礼物全部拆开 · 愿今晚的每个惊喜都成真 ✦</p>
         <div class="gift-controls">
           <button class="exit-gifts" id="exitGifts" type="button">✕ 回到圣诞树</button>
+        </div>
+      </section>
+
+      <!-- 抓住圣诞老人 · 3 分钟追捕跑酷 -->
+      <section class="runner-mode" id="runnerMode" data-mode="closed" aria-hidden="true" aria-label="抓住圣诞老人跑酷游戏">
+        <canvas id="runCanvas" tabindex="-1" aria-label="跑酷游戏画面"></canvas>
+
+        <div class="run-hud">
+          <div class="run-pill run-pill-gifts" id="runGiftPill" aria-label="已追回的圣诞礼物">
+            <span class="run-pill-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><use href="#ico-gift"></use></svg></span>
+            <b id="runGifts">0</b>
+          </div>
+          <div class="run-center">
+            <div class="run-pill run-pill-score" aria-label="奔跑里程"><b id="runScore">0</b><i>m</i></div>
+            <div class="run-chase" aria-hidden="true">
+              <div class="run-chase-track">
+                <i class="run-chase-fill" id="runChaseFill"></i>
+                <span class="run-chase-santa" id="runChaseSanta"><svg viewBox="0 0 48 48"><use href="#ico-santa"></use></svg></span>
+                <span class="run-chase-friend" id="runChaseFriend"><img src="assets/run/friend-avatar.png?v=1" alt=""></span>
+              </div>
+              <em id="runChaseText">距离圣诞老人 360m</em>
+            </div>
+          </div>
+          <div class="run-hud-actions">
+            <button class="run-round" id="runSoundBtn" type="button" aria-label="声音开关" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path class="ico-on" d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3a5 5 0 00-2.2-4.1v8.2A5 5 0 0016.5 12Zm2.5 0a7.5 7.5 0 00-3.2-6.1l-1 1.2A6 6 0 0117 12a6 6 0 01-2.2 4.9l1 1.2A7.5 7.5 0 0019 12Z"/>
+                <path class="ico-off" d="M4 9v6h4l5 4V5L8 9H4Zm12.2 1.2 1.4-1.4 5.6 5.6-1.4 1.4-5.6-5.6Zm7 0-5.6 5.6-1.4-1.4 5.6-5.6 1.4 1.4Z" fill-rule="evenodd"/>
+              </svg>
+            </button>
+            <button class="run-round" id="runPauseBtn" type="button" aria-label="暂停">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7V5Zm6.4 0H17v14h-3.6V5Z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="run-x2" id="runX2" aria-hidden="true"><b>×2</b><span>礼物翻倍</span><i><u id="runX2Bar"></u></i></div>
+        <div class="run-banner" id="runBanner" role="status" aria-live="polite"></div>
+        <div class="run-countdown" id="runCountdown" aria-hidden="true"></div>
+        <p class="run-hint" id="runHint">← → 换道 · ↑ / 空格 跳跃 · ↓ 翻滚 · P 暂停</p>
+
+        <div class="run-touch" aria-label="触屏操作">
+          <div class="run-touch-left">
+            <button id="runTouchLeft" type="button" aria-label="向左换道">◀</button>
+            <button id="runTouchRight" type="button" aria-label="向右换道">▶</button>
+          </div>
+          <div class="run-touch-right">
+            <button id="runTouchJump" type="button" aria-label="跳跃"><span>跳</span></button>
+            <button id="runTouchRoll" type="button" aria-label="翻滚"><span>滚</span></button>
+          </div>
+        </div>
+
+        <div class="run-screen run-start" id="runStart" role="dialog" aria-modal="true" aria-labelledby="runStartTitle" aria-hidden="true">
+          <div class="run-card">
+            <div class="run-start-art" aria-hidden="true">
+              <span class="run-art-friend"><img src="assets/run/friend-avatar.png?v=1" alt=""></span>
+              <span class="run-art-trail"><i></i><i></i><i></i></span>
+              <span class="run-art-santa"><svg viewBox="0 0 48 48"><use href="#ico-santa"></use></svg></span>
+            </div>
+            <p class="run-kicker">CATCH SANTA · 圣诞限定跑酷</p>
+            <h2 id="runStartTitle">抓住圣诞老人</h2>
+            <p class="run-lead">下雪的圣诞夜，圣诞老人背走了今年的礼物，正沿着雪夜公路一路狂奔！追上去，把礼物一份份收回来。</p>
+            <ul class="run-howto">
+              <li><b>↔</b><span><strong>左右换道</strong>滑动 / ← →</span></li>
+              <li><b>↑</b><span><strong>跳跃</strong>上滑 / 空格</span></li>
+              <li><b>↓</b><span><strong>翻滚</strong>下滑 / ↓</span></li>
+            </ul>
+            <p class="run-goal"><span>跑满 3 分钟</span>圣诞老人会累得倒下，站到他身边就算抓到！</p>
+            <div class="run-start-actions">
+              <button class="run-primary" id="runStartBtn" type="button">开始追赶</button>
+              <button class="run-ghost" id="runExitBtn" type="button">返回圣诞树</button>
+            </div>
+            <p class="run-tip">可跳上公交、货车、列车车顶抄近路；路上吃到 ×2 奖章礼物翻倍</p>
+          </div>
+        </div>
+
+        <div class="run-screen run-pause" id="runPause" role="dialog" aria-modal="true" aria-labelledby="runPauseTitle" aria-hidden="true">
+          <div class="run-card">
+            <p class="run-kicker">PAUSED</p>
+            <h2 id="runPauseTitle">暂停中</h2>
+            <p class="run-lead">圣诞老人可不会等你太久哦。</p>
+            <div class="run-pause-actions">
+              <button class="run-primary" id="runResumeBtn" type="button">继续追赶</button>
+              <button class="run-ghost" id="runRestartBtn" type="button">重新开始</button>
+              <button class="run-ghost" id="runQuitBtn" type="button">退出游戏</button>
+            </div>
+            <p class="run-tip">键盘：← → 换道 · ↑ / 空格 跳跃 · ↓ 翻滚 · P 暂停</p>
+          </div>
+        </div>
+
+        <div class="run-finish" id="runFinish" role="dialog" aria-modal="true" aria-labelledby="runFinishTitle" aria-hidden="true">
+          <p class="run-finish-kicker">CAUGHT SANTA · 礼物全部追回</p>
+          <h2 id="runFinishTitle">抓到圣诞老人啦！</h2>
+          <p class="run-finish-sub">圣诞老人累得倒下了，你稳稳站在他旁边。</p>
+          <div class="run-finish-stats">
+            <span><i aria-hidden="true">⏱</i><b>3:00</b><em>追了整整三分钟</em></span>
+            <span><i aria-hidden="true">🎁</i><b id="runFinishGifts">0</b><em>追回的礼物</em></span>
+            <span><i aria-hidden="true">🏁</i><b id="runFinishScore">0</b><em>奔跑里程 (m)</em></span>
+          </div>
+          <div class="run-finish-actions">
+            <button class="run-primary run-end-btn" id="runEndBtn" type="button">结束</button>
+            <button class="run-ghost" id="runAgainBtn" type="button">再跑一次</button>
+          </div>
         </div>
       </section>
     </section>
@@ -526,14 +656,16 @@
           <div><b>02</b><span><strong>拖动舞台</strong>让星系绕中心旋转，再次点击空白处可收起回圣诞树；点卡片看原图与故事。</span></div>
           <div><b>03</b><span><strong>拆开礼物</strong>点击底部“拆礼物”或树下的礼物盒，拆开五份虚拟礼物并收下礼券。</span></div>
           <div><b>04</b><span><strong>许个愿望</strong>写下一封或多封愿望，由你点击“收下祝福”结束写信。</span></div>
+          <div><b>05</b><span><strong>抓住圣诞老人</strong>进入三车道跑酷：左右换道、跳跃、翻滚，可跳上车顶，收集礼物；跑满 3 分钟追上圣诞老人，站到他身边后点“结束”。</span></div>
         </div>
-        <p class="sheet-tip">键盘也能操作：<kbd>E</kbd> 展开，<kbd>G</kbd> 拆礼物，<kbd>W</kbd> 许愿，<kbd>Esc</kbd> 返回。</p>
+        <p class="sheet-tip">键盘也能操作：<kbd>E</kbd> 展开，<kbd>G</kbd> 拆礼物，<kbd>W</kbd> 许愿，<kbd>R</kbd> 抓圣诞老人，<kbd>Esc</kbd> 返回。</p>
       </section>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script src="app.js?v=20261219e" defer></script>
+  <script src="runner.js?v=catch-santa-1" defer></script>
+  <script src="app.js?v=catch-santa-1" defer></script>
 </body>
 </html>
