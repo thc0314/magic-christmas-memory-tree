@@ -271,7 +271,11 @@
   let sceneryPhaseCache = 0;
 
   // ———————————————————————— 角色贴纸 ————————————————————————
+  // 跑酷素材等到第一次打开游戏时再加载，避免和开场前奏的小家伙贴纸抢带宽。
+  let imagesRequested = false;
   function loadImages() {
+    if (imagesRequested) return;
+    imagesRequested = true;
     const make = src => {
       const img = new Image();
       img.decoding = "async";
@@ -371,6 +375,7 @@
   function open() {
     if (run.mode !== "closed") return;
     run.frozen = false;
+    loadImages();
     resize();
     resetToReady();
     els.canvas.style.display = "block";
@@ -1495,7 +1500,6 @@
     const pct = progress * 100;
     els.chaseFill.style.width = pct.toFixed(2) + "%";
     els.chaseFriend.style.left = pct.toFixed(2) + "%";
-    els.chaseSanta.style.left = Math.min(96, 4 + pct * .92).toFixed(2) + "%";
     const active = run.x2 > 0 && run.mode === "playing";
     if (active !== (hudCache.x2 > 0)) {
       els.x2.classList.toggle("is-visible", active);
@@ -4448,7 +4452,6 @@
     bridge = api;
     cacheEls();
     ensureBgAssets();
-    loadImages();
     bindDom();
     try {
       if (window.matchMedia("(hover: none), (pointer: coarse)").matches && els.hint) {

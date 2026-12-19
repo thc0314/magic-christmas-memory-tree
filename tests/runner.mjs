@@ -133,7 +133,8 @@ try {
     await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   }
   await send("Page.navigate", { url: baseUrl });
-  await waitFor("document.readyState === 'complete' && !!document.querySelector('#runnerBtn')");
+  // 线上（GitHub Pages）在无头 Edge 里偶发 load 事件被挂起的网络怪癖，这里按 DOM 与模块就绪判断
+  await waitFor("document.readyState !== 'loading' && !!document.querySelector('#runnerBtn') && !!window.__catchSanta", 30000);
 
   // —— 等待强制开场前奏结束，再走完四封祝福进入圣诞树 ——
   await waitFor("document.querySelector('#app').dataset.prelude === 'done'", 20000);
