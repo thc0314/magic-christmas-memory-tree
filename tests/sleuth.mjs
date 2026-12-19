@@ -133,6 +133,15 @@ async function option(i) { await evaluate(`window.__santaSleuth.option(${i})`); 
 async function pick(id) { await evaluate(`window.__santaSleuth.pick(${JSON.stringify(id)})`); await wait(260); return sSnap(); }
 async function key(k) { await evaluate(`window.__santaSleuth.key(${JSON.stringify(String(k))})`); await wait(150); return sSnap(); }
 async function action() { await evaluate("window.__santaSleuth.action()"); await wait(260); return sSnap(); }
+async function hitClick(selector) {
+  const pt = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const hit = document.elementFromPoint(x, y); return { x, y, hitOk: !!hit && (hit === el || el.contains(hit)), hit: hit ? (hit.id || hit.className || hit.tagName) : null }; })()`);
+  if (!pt) throw new Error("hitClick: element not found " + selector);
+  if (!pt.hitOk) throw new Error(`hitClick: ${selector} 被遮挡或不可点 :: ${JSON.stringify(pt)}`);
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1 });
+  await wait(220);
+  return pt;
+}
 async function waitStepReady(stepIndex, type) {
   await waitFor(`window.__santaSleuth.snapshot().mode === 'step' && window.__santaSleuth.snapshot().step === ${stepIndex} && window.__santaSleuth.snapshot().stepType === ${JSON.stringify(type)} && !window.__santaSleuth.snapshot().answering`, 5000);
   await wait(220);
@@ -444,8 +453,12 @@ try {
     sleuth: document.querySelector('#app').dataset.sleuth,
     active: window.__santaSleuth.snapshot().active,
     chasing: window.__santaSleuth.snapshot().chasing,
+    finishVisible: document.querySelector('#runFinish').classList.contains('is-visible'),
+    finishAria: document.querySelector('#runFinish').getAttribute('aria-hidden'),
+    startVisible: document.querySelector('#runStart').classList.contains('is-visible'),
   })`);
   assert(chained.runner === "false" && chained.sleuth === "true" && chained.active && !chained.chasing, "拦下幻影后应回到圣诞寻踪而不是退回主页面", chained);
+  assert(!chained.finishVisible && chained.finishAria === "true" && !chained.startVisible, "跑酷结算面板关闭后必须收起，不能残留透明面板挡住寻踪界面", chained);
   await waitStoryReady(5, "幻影被拦下了");
   await screenshot("sleuth-45d-caught-story");
   await storyNext();
@@ -464,14 +477,19 @@ try {
   await waitStepReady(0, "sequence");
   await panelInViewport("徽记排序");
   await screenshot("sleuth-51-workshop-sigils");
-  s = await pick("gift"); // 顺序错误 →【冰门永封】
+  // 用真实坐标点击（带命中检测）：第 4 站追捕结束后，冰门徽记按钮不能被残留的透明面板挡住
+  await hitClick('.sleuth-seq-item[data-item="gift"]'); // 顺序错误 →【冰门永封】
   await expectFail("冰门永封");
   await retryFromFail();
   await cluesAll();
   await waitStepReady(0, "sequence");
-  for (const id of ["star", "deer", "bell"]) await pick(id);
+  for (const id of ["star", "deer", "bell"]) await hitClick(`.sleuth-seq-item[data-item="${id}"]`);
   await screenshot("sleuth-52-workshop-sigils-lit");
-  await pick("gift");
+  await hitClick('.sleuth-seq-item[data-item="gift"]');
+  // 答对后的自动推进延时里暂停：继续侦查时应自动补上「走进旧工坊」的剧情
+  await click("#sleuthPauseBtn"); await wait(220);
+  assert((await sSnap()).mode === "paused", "排序答对后的延时期间应可以暂停");
+  await click("#sleuthResumeBtn"); await wait(420);
   await waitStoryReady(1, "走进旧工坊");
   s = await sSnap();
   assert(s.art === "melt", "冰门应融开", s);
@@ -654,6 +672,8 @@ try {
   })`);
   assert(back.runner === "false" && back.locked === "false" && back.runnerLocked === "false", "抓到圣诞老人后回到主页面应解锁全部回忆", back);
   assert(back.toast.includes("抓到圣诞老人") && back.toastVisible, "抓到后的提示语缺失", back);
+  const dockHits = await evaluate(`(() => { const out = {}; for (const id of ["expandBtn", "giftBtn", "wishBtn", "sleuthBtn", "runnerBtn"]) { const el = document.getElementById(id); const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); out[id] = !!hit && (hit === el || el.contains(hit)); } out.finishVisible = document.querySelector("#runFinish").classList.contains("is-visible"); return out; })()`);
+  assert(dockHits.expandBtn && dockHits.giftBtn && dockHits.wishBtn && dockHits.sleuthBtn && dockHits.runnerBtn && !dockHits.finishVisible, "跑酷结算关闭后，主页面底栏按钮不应被残留面板挡住", dockHits);
   await screenshot("sleuth-93-main-unlocked");
 
   // —— 7. 解锁后：展开回忆 / 点击卡片看图片 / 拆礼物 / 许个愿望 都可用 ——

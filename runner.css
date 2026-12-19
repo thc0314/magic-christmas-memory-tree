@@ -1749,3 +1749,9 @@
   .sleuth-key.is-ok { font-size: 13.5px; }
   .sleuth-key.is-wide { font-size: 11.5px; }
 }
+
+/* 兜底：跑酷 / 寻踪层未激活时，其内部的 overlay（.is-visible 会显式恢复 pointer-events/visibility）也不能拦截点击 */
+#app:not([data-runner="true"]) .runner-mode,
+#app:not([data-runner="true"]) .runner-mode * { pointer-events: none !important; }
+#app:not([data-sleuth="true"]) .sleuth-mode,
+#app:not([data-sleuth="true"]) .sleuth-mode * { pointer-events: none !important; }

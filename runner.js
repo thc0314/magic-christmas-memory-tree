@@ -498,6 +498,11 @@
     run.storyChase = false;
     run.mode = "closed";
     if (els.root) els.root.dataset.mode = "closed";
+    // 关键：关闭时同步收起开始 / 暂停 / 结算面板（is-visible 会显式恢复 visibility 与 pointer-events，
+    // 不收起的话透明面板会留在页面上，挡住下面寻踪面板或主页面的点击）
+    updateScreens();
+    if (els.countdown) els.countdown.classList.remove("is-visible");
+    if (els.canvas) els.canvas.style.display = "none";
     clearHeldInputs();
     fx.length = 0;
     run.entities.length = 0;
@@ -4906,7 +4911,7 @@
     mode: "closed",        // closed | intro | clues | step | story | fail | ending | transition | paused
     prevMode: "clues",
     stage: 0, step: 0, found: [], seq: [], keypad: "", art: "", page: 0,
-    story: null, answering: false, retrying: false, endingActive: false, chasing: false,
+    story: null, answering: false, pendingAdvance: false, retrying: false, endingActive: false, chasing: false,
     sceneT: 0, friendHop: 0, transitionT: 0, nextStage: -1,
     raf: 0, lastNow: 0, toastTimer: 0, dx: 0, dxT: 0, treeShake: 0,
     pendingTimers: new Set()
@@ -5115,6 +5120,7 @@
     sleuth.keypad = "";
     sleuth.art = "";
     sleuth.answering = false;
+    sleuth.pendingAdvance = false;
     sleuth.retrying = false;
     sleuth.endingActive = false;
     sleuth.chasing = false;
@@ -5231,6 +5237,7 @@
     clearSleuthTimers();
     sleuth.step = index;
     sleuth.answering = false;
+    sleuth.pendingAdvance = false;
     sleuth.endingActive = false;
     sleuth.chasing = false;
     sleuth.page = 0;
@@ -5406,6 +5413,7 @@
     if (!opt) return;
     if (opt.correct) {
       sleuth.answering = true;
+      sleuth.pendingAdvance = true;
       btn.classList.add("is-correct");
       sEls.qHint.textContent = opt.correctText || "答对了！";
       sEls.qHint.className = "sleuth-q-hint is-good";
@@ -5415,8 +5423,10 @@
       const rootRect = sEls.root.getBoundingClientRect();
       spawnSleuthSparkles(rect.left - rootRect.left + rect.width / 2, rect.top - rootRect.top + rect.height / 2, 16);
       sleuthLater(() => {
+        if (sleuth.mode !== "step") return;   // 被暂停 / 切后台打断：保留 pendingAdvance，继续侦查时补上
+        sleuth.pendingAdvance = false;
         sleuth.answering = false;
-        if (sleuth.active && sleuth.mode === "step") advanceSleuthStep();
+        if (sleuth.active) advanceSleuthStep();
       }, 860);
     } else {
       // 选错不会立即给出提示或允许重选：直接进入该站的失败结局
@@ -5492,12 +5502,15 @@
     spawnSleuthSparkles(rect.left - rootRect.left + rect.width / 2, rect.top - rootRect.top + rect.height / 2, 10);
     if (sleuth.seq.length >= st.order.length) {
       sleuth.answering = true;
+      sleuth.pendingAdvance = true;
       sEls.qHint.textContent = st.successText || "顺序正确！";
       sEls.qHint.className = "sleuth-q-hint is-good";
       sleuthSound([659.25, 0, .12, .03], [783.99, .07, .12, .03], [1046.5, .14, .28, .034]);
       sleuthLater(() => {
+        if (sleuth.mode !== "step") return;   // 被暂停 / 切后台打断：保留 pendingAdvance，继续侦查时补上
+        sleuth.pendingAdvance = false;
         sleuth.answering = false;
-        if (sleuth.active && sleuth.mode === "step") advanceSleuthStep();
+        if (sleuth.active) advanceSleuthStep();
       }, 950);
     }
   }
@@ -5576,13 +5589,16 @@
       }
       if (sleuth.keypad === String(st.answer)) {
         sleuth.answering = true;
+        sleuth.pendingAdvance = true;
         sEls.qHint.textContent = st.successText || "咔哒——锁开了！";
         sEls.qHint.className = "sleuth-q-hint is-good";
         sEls.options.querySelectorAll(".sleuth-key").forEach(b => { b.disabled = true; });
         sleuthSound([659.25, 0, .12, .03], [783.99, .07, .12, .03], [1046.5, .14, .28, .034]);
         sleuthLater(() => {
+          if (sleuth.mode !== "step") return;   // 被暂停 / 切后台打断：保留 pendingAdvance，继续侦查时补上
+          sleuth.pendingAdvance = false;
           sleuth.answering = false;
-          if (sleuth.active && sleuth.mode === "step") advanceSleuthStep();
+          if (sleuth.active) advanceSleuthStep();
         }, 950);
       } else {
         const pad = sEls.options.querySelector(".sleuth-keypad");
@@ -5612,6 +5628,7 @@
     b.addEventListener("click", () => {
       if (sleuth.mode !== "step" || sleuth.answering) return;
       sleuth.answering = true;
+      sleuth.pendingAdvance = true;
       b.disabled = true;
       sleuth.art = st.doneArt || "star";
       sleuthSound([523.25, 0, .12, .03], [659.25, .07, .12, .03], [783.99, .14, .14, .03], [1046.5, .22, .34, .034]);
@@ -5619,8 +5636,10 @@
       const rootRect = sEls.root.getBoundingClientRect();
       spawnSleuthSparkles(rect.left - rootRect.left + rect.width / 2, rect.top - rootRect.top + rect.height / 2, 18);
       sleuthLater(() => {
+        if (sleuth.mode !== "step") return;   // 被暂停 / 切后台打断：保留 pendingAdvance，继续侦查时补上
+        sleuth.pendingAdvance = false;
         sleuth.answering = false;
-        if (sleuth.active && sleuth.mode === "step") advanceSleuthStep();
+        if (sleuth.active) advanceSleuthStep();
       }, 980);
     });
     sEls.options.appendChild(b);
@@ -5671,6 +5690,7 @@
     clearSleuthTimers();
     sleuth.mode = "fail";
     sleuth.answering = false;
+    sleuth.pendingAdvance = false;
     sleuth.endingActive = false;
     sEls.root.dataset.mode = "fail";
     sEls.root.classList.remove("is-question");
@@ -5760,6 +5780,19 @@
     sleuth.mode = sleuth.prevMode || "clues";
     sEls.root.dataset.mode = sleuth.mode;
     sleuthSound([523.25, 0, .1, .026], [659.25, .07, .14, .026]);
+    // 暂停 / 切后台恰好打断了“答对 → 自动进入下一步”或“线索找齐 → 进入谜题”的延时：继续时补上
+    if (sleuth.pendingAdvance) {
+      sleuth.pendingAdvance = false;
+      sleuth.answering = false;
+      advanceSleuthStep();
+      return;
+    }
+    if (sleuth.mode === "clues" && sleuth.found.length && sleuth.found.every(Boolean) && !sEls.question.classList.contains("is-active")) {
+      const scNow = SLEUTH_STAGES[sleuth.stage];
+      if (scNow.mergeNote && !sEls.notebook.querySelector(".is-merge")) addNotebookNote(scNow.mergeNote.icon, scNow.mergeNote.text, "is-merge");
+      beginSleuthSteps();
+      return;
+    }
     window.setTimeout(() => {
       if (sleuth.mode === "clues") {
         const first = sEls.hotspots.querySelector(".sleuth-spot:not(.is-found)") || sEls.hotspots.querySelector(".sleuth-spot");
@@ -5787,6 +5820,7 @@
     sleuth.keypad = "";
     sleuth.art = "";
     sleuth.answering = false;
+    sleuth.pendingAdvance = false;
     sleuth.endingActive = false;
     sleuth.sceneT = 0;
     sleuth.friendHop = 0;
@@ -5865,6 +5899,7 @@
     sleuth.active = true;
     sleuth.endingActive = false;
     sleuth.answering = false;
+    sleuth.pendingAdvance = false;
     sleuth.retrying = false;
     sleuth.seq = [];
     sleuth.keypad = "";
@@ -5910,6 +5945,7 @@
     sleuth.active = false;
     sleuth.mode = "closed";
     sleuth.answering = false;
+    sleuth.pendingAdvance = false;
     sleuth.chasing = false;
     cancelAnimationFrame(sleuth.raf);
     sleuth.raf = 0;
@@ -6057,6 +6093,7 @@
       art: sleuth.art,
       page: sleuth.page,
       answering: !!sleuth.answering,
+      pendingAdvance: !!sleuth.pendingAdvance,
       chasing: !!sleuth.chasing,
       saved: !!(bridge && bridge.sleuthStore && bridge.sleuthStore.load())
     };
@@ -7624,6 +7661,7 @@
         if (!sleuth.active) return;
         sleuth.chasing = false;
         sleuth.answering = false;
+        sleuth.pendingAdvance = false;
         sleuth.lastNow = performance.now();
         advanceSleuthStep();
       },
