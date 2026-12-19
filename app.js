@@ -3524,6 +3524,8 @@
     cancelAnimationFrame(preludeState.frameId);
     preludeState.frameId = 0;
     app.dataset.prelude = "done";
+    // 前奏结束后再在后台预载跑酷素材：不和前奏的小家伙贴纸抢带宽，等用户进圣诞树点开时已就绪
+    if (state.runner) state.runner.preload();
     resumeSceneLoop();
     beginCoverShow();
   }

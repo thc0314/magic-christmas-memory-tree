@@ -1441,7 +1441,11 @@
       }
     }
     player.phase += dt * 4.5;
-    if (run.countdown >= 1.86) beginPlaying();
+    if (run.countdown >= 1.86) {
+      // 角色贴纸若还在加载，就在“GO!”处稍等片刻，避免开局看不到主角（最多多等 3 秒）
+      const bodyReady = !imgs.body || (imgs.body.complete && imgs.body.naturalWidth > 0);
+      if (bodyReady || run.countdown > 4.9) beginPlaying();
+    }
   }
 
   function announceBiome(i) {
@@ -4463,6 +4467,7 @@
       close,
       handleKey,
       syncSound,
+      preload() { loadImages(); },
       autoPause() { if (run.mode === "playing" || run.mode === "countdown") pause(); },
       isOpen() { return run.mode !== "closed"; },
       isPaused() { return run.mode === "paused"; },
