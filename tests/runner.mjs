@@ -205,12 +205,12 @@ try {
   if (isMobile && process.env.TOUCH === "1") {
     await wait(250);
     const touchUi = await evaluate(`({
-      coarse: matchMedia('(hover: none), (pointer: coarse)').matches,
-      display: getComputedStyle(document.querySelector('.run-touch')).display,
+      hasButtons: !!document.querySelector('.run-touch, #runTouchLeft, #runTouchJump'),
       hint: document.querySelector('#runHint').textContent,
       canvasTouchAction: getComputedStyle(document.querySelector('#runCanvas')).touchAction,
     })`);
-    assert(touchUi.display === "flex", "触屏设备上未显示方向/跳跃/翻滚按钮", touchUi);
+    assert(!touchUi.hasButtons, "跑酷界面不应再显示底部虚拟按键", touchUi);
+    assert(touchUi.hint.includes("滑动屏幕") && !touchUi.hint.includes("按钮"), "触屏提示文案未更新", touchUi);
     assert(touchUi.canvasTouchAction === "none", "画布未禁用浏览器默认触摸滚动", touchUi);
     await screenshot("runner-03b-touch-playing");
   }
@@ -267,29 +267,6 @@ try {
   s = await snap();
   assert(s.player.sliding > .2, "下滑未翻滚", s.player);
   await dbg("advance", .9);
-
-  // —— 触屏按钮（模拟 pointerdown）——
-  if (isMobile) {
-    const touchActions = await evaluate(`(() => {
-      const fire = (id) => document.querySelector(id).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 51 }));
-      fire('#runTouchLeft'); return true;
-    })()`);
-    assert(touchActions, "触屏按钮事件失败");
-    await dbg("advance", .3);
-    s = await snap();
-    assert(s.player.lane === -1, "触屏左键未换道", s.player);
-    await evaluate("document.querySelector('#runTouchRight').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 52 }))");
-    await dbg("advance", .3);
-    await evaluate("document.querySelector('#runTouchJump').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 53 }))");
-    s = await dbg("advance", .14);
-    assert(s.player.grounded === false, "触屏跳跃键无效", s.player);
-    await dbg("advance", .9);
-    await evaluate("document.querySelector('#runTouchRoll').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 54 }))");
-    await wait(40);
-    s = await snap();
-    assert(s.player.sliding > .2, "触屏翻滚键无效", s.player);
-    await dbg("advance", .9);
-  }
 
   // —— 暂停 / 继续（键盘 P 与 Esc）——
   await dbg("clearEntities");

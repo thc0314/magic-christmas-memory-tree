@@ -14,6 +14,7 @@
     return t * t * (3 - 2 * t);
   };
   const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeInQuad = t => { const v = clamp(t, 0, 1); return v * v; };
   const easeInCubic = t => { const v = clamp(t, 0, 1); return v * v * v; };
   const easeOutBack = t => {
     const c1 = 1.70158, c3 = c1 + 1, v = clamp(t, 0, 1) - 1;
@@ -264,6 +265,7 @@
     sprintShown: false,
     soundPulse: 0,
     attract: false,
+    pendingAutoStart: false,
   };
 
   const fx = [];
@@ -285,6 +287,11 @@
     startArmed = ok;
     els.startBtn.classList.toggle("is-loading", !ok);
     els.startBtn.textContent = ok ? "开始追赶" : "角色准备中…";
+    if (ok && run.pendingAutoStart && run.mode === "ready") {
+      // 从「圣诞寻踪」推理游戏追出来时：不等开始面板，直接进入倒计时开跑
+      run.pendingAutoStart = false;
+      startCountdown();
+    }
   }
   function loadImages() {
     if (imagesRequested) return;
@@ -346,12 +353,8 @@
     els.againBtn = $("#runAgainBtn");
     els.finishGifts = $("#runFinishGifts");
     els.finishScore = $("#runFinishScore");
-    els.touch = $(".run-touch");
-    els.touchLeft = $("#runTouchLeft");
-    els.touchRight = $("#runTouchRight");
-    els.touchJump = $("#runTouchJump");
-    els.touchRoll = $("#runTouchRoll");
     g = els.canvas.getContext("2d");
+    cacheSleuthEls();
   }
 
   // ———————————————————————— 视图尺寸 ————————————————————————
@@ -399,9 +402,10 @@
     if (!playing) clearHeldInputs();
   }
 
-  function open() {
+  function open(options = {}) {
     if (run.mode !== "closed") return;
     run.frozen = false;
+    run.pendingAutoStart = !!(options && options.autoStart);
     loadImages();
     resize();
     resetToReady();
@@ -412,7 +416,7 @@
     rafId = requestAnimationFrame(frame);
     syncSound();
     window.setTimeout(() => {
-      if (run.mode === "ready") els.startBtn.focus({ preventScroll: true });
+      if (run.mode === "ready" && !run.pendingAutoStart) els.startBtn.focus({ preventScroll: true });
     }, 80);
   }
 
@@ -420,6 +424,7 @@
     running = false;
     cancelAnimationFrame(rafId);
     rafId = 0;
+    run.pendingAutoStart = false;
     run.mode = "closed";
     if (els.root) els.root.dataset.mode = "closed";
     clearHeldInputs();
@@ -696,19 +701,6 @@
     els.endBtn.addEventListener("click", () => requestClose("finished"));
     els.againBtn.addEventListener("click", () => { if (run.mode === "finish") startCountdown(); });
 
-    const touchBind = (el, fn) => {
-      el.addEventListener("pointerdown", event => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (bridge && bridge.ensureAudio) bridge.ensureAudio();
-        fn();
-      });
-    };
-    touchBind(els.touchLeft, () => tryMove(-1));
-    touchBind(els.touchRight, () => tryMove(1));
-    touchBind(els.touchJump, () => tryJump());
-    touchBind(els.touchRoll, () => trySlide());
-
     // 滑动 / 点击手势
     let swipe = null;
     const SWIPE_X = 26, SWIPE_Y = 26;
@@ -748,9 +740,13 @@
     els.canvas.addEventListener("pointerup", endSwipe);
     els.canvas.addEventListener("pointercancel", endSwipe);
 
+    bindSleuthDom();
     window.addEventListener("resize", () => {
-      if (run.mode === "closed") return;
-      resize();
+      if (run.mode !== "closed") resize();
+      if (sleuth.active) {
+        sleuthResize();
+        refreshSleuthLayout();
+      }
     });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && (run.mode === "playing" || run.mode === "countdown")) pause();
@@ -2328,11 +2324,15 @@
     if (pal.lamp > .4) {
       const t = run.snowTime || 0;
       for (let i = 0; i < 3; i++) {
-        const p = (t * .32 + i * .34) % 1;
-        const sx = .33 + Math.sin((t + i * 1.7) * 1.5) * .05 + p * .09;
-        const sy = -1.2 - p * .6;
-        g.fillStyle = `rgba(224,236,252,${((1 - p) * .42).toFixed(3)})`;
-        g.beginPath(); g.arc(sx, sy, .045 + p * .1, 0, TAU); g.fill();
+        const p = (t * .3 + i * .34) % 1;
+        const sx = .33 + Math.sin((t + i * 1.7) * 1.5) * .045 + p * .085;
+        const sy = -1.2 - p * .58;
+        const rad = .055 + p * .16;
+        const sg = g.createRadialGradient(sx, sy, 0, sx, sy, rad);
+        sg.addColorStop(0, `rgba(232,242,255,${((1 - p) * .34).toFixed(3)})`);
+        sg.addColorStop(1, "rgba(232,242,255,0)");
+        g.fillStyle = sg;
+        g.beginPath(); g.arc(sx, sy, rad, 0, TAU); g.fill();
       }
     }
     // 窗与门
@@ -4330,6 +4330,1907 @@
     g.fillRect(0, 0, view.W, view.H);
   }
 
+  // ———————————————————————— 圣诞寻踪 · 推理找圣诞老人 ————————————————————————
+  const SLEUTH_REVEAL_END = 3.45;
+  const SLEUTH_SCENES = [
+    {
+      key: "living", place: "家里 · 客厅", station: "第 1 站 / 共 5 站 · 先从家里找起",
+      arriveTitle: "家里 · 客厅", arriveSub: "先从屋里找起",
+      clues: [
+        { short: "窗台的雪水与绒毛", text: "窗台上有融化的雪水，还有一小撮红白绒毛——他是刚从烟囱进来的。", icon: "❄" },
+        { short: "吃剩的牛奶饼干", text: "牛奶喝得一滴不剩，盘里只剩饼干屑——他刚在这儿吃过宵夜。", icon: "🍪" },
+        { short: "煤灰脚印", text: "地毯上有一串黑黑的煤灰脚印，脚尖全都朝着厨房。", icon: "👣" },
+      ],
+      question: {
+        prompt: "吃饱喝足后，他躲进哪个房间了？",
+        options: [
+          { label: "厨房", sub: "顺着煤灰脚印", icon: "🍪", correct: true, correctText: "没错！煤灰脚印一路通向厨房。" },
+          { label: "卧室", sub: "楼上最安静", icon: "🛏", hint: "再想想：卧室地毯干干净净，一粒煤灰都没有。" },
+          { label: "阳台", sub: "去吹吹冷风", icon: "❄", hint: "再想想：阳台门锁得好好的，玻璃上连个手印都没有。" },
+        ],
+      },
+      next: 1,
+    },
+    {
+      key: "kitchen", place: "家里 · 厨房", station: "第 2 站 / 共 5 站 · 还在家里",
+      arriveTitle: "家里 · 厨房", arriveSub: "脚印到厨房就断了…",
+      clues: [
+        { short: "见底的饼干罐", text: "饼干罐已经见底，碎屑一路撒向后门。", icon: "🍪" },
+        { short: "门把上的煤灰手印", text: "后门把手上印着一个黑黑的煤灰手印——他刚开过这扇门。", icon: "✋" },
+        { short: "门槛边的雪水胡子", text: "门槛边积了一小滩雪水，还粘着几根白胡子。", icon: "❄" },
+      ],
+      question: {
+        prompt: "他溜出哪扇门了？",
+        options: [
+          { label: "地下室", sub: "黑漆漆的楼梯", icon: "🕯", hint: "再想想：地下室的门口没有碎屑，也没有雪水。" },
+          { label: "后院雪地", sub: "通往后院的后门", icon: "🌨", correct: true, correctText: "对！煤灰手印和门槛的雪水都指向后院。" },
+          { label: "阁楼小窗", sub: "屋顶上的小窗", icon: "🪟", hint: "再想想：阁楼的梯子上一点雪水都没有。" },
+        ],
+      },
+      next: 2,
+    },
+    {
+      key: "yard", place: "后院 · 雪地", station: "第 3 站 / 共 5 站 · 走到屋外",
+      arriveTitle: "后院 · 雪地", arriveSub: "雪地上留着一串脚印…",
+      clues: [
+        { short: "大大的靴印", text: "一串大大的靴印，从后门一直延伸到敞开的院门。", icon: "👣" },
+        { short: "篱笆上的白绒毛", text: "篱笆上挂着一撮白绒毛，还沾着雪——他翻篱笆时蹭下来的。", icon: "🧶" },
+        { short: "半埋的礼物包装纸", text: "雪里半埋着一张礼物包装纸，摸上去还是温的。", icon: "🎁" },
+      ],
+      question: {
+        prompt: "跟着靴印，该往哪边追？",
+        options: [
+          { label: "回屋里", sub: "他是不是躲回去了", icon: "🏠", hint: "再想想：靴印是从屋里往外走的，没有回头。" },
+          { label: "大街方向", sub: "院门外的雪夜街道", icon: "🏮", correct: true, correctText: "没错！靴印穿过院门，上了大街。" },
+          { label: "结冰的池塘", sub: "滑溜溜的冰面", icon: "🧊", hint: "再想想：冰面上只有风吹过的雪痕，一个脚印都没有。" },
+        ],
+      },
+      next: 3,
+    },
+    {
+      key: "street", place: "雪夜街道", station: "第 4 站 / 共 5 站 · 越走越远",
+      arriveTitle: "雪夜街道", arriveSub: "路灯下又有新的痕迹…",
+      clues: [
+        { short: "路灯上的红手套", text: "路灯钩子上挂着一只红手套，边上还粘着几根白胡子。", icon: "🧤" },
+        { short: "雪橇滑痕", text: "两道雪橇滑痕拐了个弯，直直指向松林公园的牌坊。", icon: "🛷" },
+        { short: "雪里的驯鹿铃铛", text: "一只驯鹿铃铛掉在雪里，还叮铃叮铃地响。", icon: "🔔" },
+      ],
+      question: {
+        prompt: "雪橇滑痕往哪拐了？",
+        options: [
+          { label: "火车站", sub: "汽笛声远远传来", icon: "🚂", hint: "再想想：去车站的路上没有雪橇滑痕。" },
+          { label: "松林公园", sub: "牌坊后面是一片松林", icon: "🌲", correct: true, correctText: "对！滑痕一路拐进了松林公园。" },
+          { label: "圣诞集市", sub: "热红酒和姜饼摊", icon: "🎪", hint: "再想想：集市今晚早就收摊了，雪地上没有新的脚印。" },
+        ],
+      },
+      next: 4,
+    },
+    {
+      key: "forest", place: "松林公园 · 大树后", station: "第 5 站 / 共 5 站 · 最后一条线索",
+      arriveTitle: "松林公园", arriveSub: "他一定就藏在附近…",
+      clues: [
+        { short: "绕树转圈的脚印", text: "脚印绕着大树转了半圈——他就在树后面躲猫猫！", icon: "👣" },
+        { short: "树后的红帽尖", text: "树后露出一点点红帽子，还有礼物袋的一角。", icon: "🎅" },
+        { short: "雪地里的铃铛", text: "又一枚驯鹿铃铛，叮铃铃地响个不停。", icon: "🔔" },
+      ],
+      question: {
+        prompt: "证据确凿——他一定躲在树后面！",
+        options: [
+          { label: "绕到大树后面看看", sub: "", icon: "🔍", final: true },
+        ],
+      },
+      next: -1,
+    },
+  ];
+
+  const sleuth = {
+    active: false, mode: "closed", scene: 0, found: [], sceneT: 0, friendHop: 0,
+    transitionT: 0, nextScene: -1, revealT: 0, revealEv: {}, treeShake: 0,
+    answering: false, raf: 0, lastNow: 0, toastTimer: 0, dx: 0, dxT: 0,
+  };
+  const viewS = { W: 390, H: 844, dpr: 1, portrait: true };
+  const sEls = {};
+  let sleuthCtx = null;
+
+  function cacheSleuthEls() {
+    const $ = sel => document.querySelector(sel);
+    sEls.root = $("#sleuthMode");
+    sEls.canvas = $("#sleuthCanvas");
+    sEls.place = $("#sleuthPlace");
+    sEls.dots = $("#sleuthDots");
+    sEls.stage = $("#sleuthStage");
+    sEls.clueCount = $("#sleuthClueCount");
+    sEls.hotspots = $("#sleuthHotspots");
+    sEls.toast = $("#sleuthToast");
+    sEls.hintText = $("#sleuthHintText");
+    sEls.notebook = $("#sleuthNotebook");
+    sEls.question = $("#sleuthQuestion");
+    sEls.qPrompt = $("#sleuthQPrompt");
+    sEls.options = $("#sleuthOptions");
+    sEls.qHint = $("#sleuthQHint");
+    sEls.flash = $("#sleuthFlash");
+    sEls.flashTitle = $("#sleuthFlashTitle");
+    sEls.flashSub = $("#sleuthFlashSub");
+    sEls.intro = $("#sleuthIntro");
+    sEls.startBtn = $("#sleuthStartBtn");
+    sEls.backBtn = $("#sleuthBackBtn");
+    sEls.exitBtn = $("#sleuthExitBtn");
+    sleuthCtx = sEls.canvas ? sEls.canvas.getContext("2d") : null;
+  }
+
+  function sleuthResize() {
+    if (!sEls.root) return;
+    const W = Math.max(300, sEls.root.clientWidth || window.innerWidth);
+    const H = Math.max(300, sEls.root.clientHeight || window.innerHeight);
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    viewS.W = W; viewS.H = H; viewS.dpr = dpr; viewS.portrait = H >= W * 1.02;
+    if (sEls.canvas) {
+      sEls.canvas.width = Math.round(W * dpr);
+      sEls.canvas.height = Math.round(H * dpr);
+    }
+  }
+
+  function sleuthForestLayout() {
+    const W = viewS.W, H = viewS.H;
+    const baseY = H * .715;
+    const th = Math.min(H * .42, W * .78);
+    const u = th / 3.05;
+    const treeX = W * (viewS.portrait ? .50 : .56);
+    const canopy = u * .84;
+    const friendSize = clamp(Math.min(H * .2, W * .3), 84, 190);
+    const santaH = clamp(Math.min(H * .17, W * .34), 108, 170);
+    const santaPopX = Math.min(W - santaH * .46 - 8, treeX + canopy + santaH * .22);
+    return {
+      W, H, baseY, th, u, treeX, canopy, friendSize, santaH,
+      friendStartX: W * .17,
+      friendTargetX: treeX - canopy * .66,
+      peekX: treeX + canopy * .9,
+      peekY: baseY - u * .72,
+      santaHideX: treeX + canopy * .42,
+      santaPopX,
+      santaBaseY: H * .715,
+      bellX: Math.min(W * .87, treeX + canopy + W * .13),
+      bellY: H * .705,
+      printX: W * .29,
+      printY: H * .696,
+    };
+  }
+
+  function sleuthAnchors(idx) {
+    const W = viewS.W, H = viewS.H;
+    if (idx === 0) {
+      return [
+        { x: W * .205, y: H * .452 },   // 窗台雪水绒毛
+        { x: W * .265, y: H * .566 },   // 牛奶饼干
+        { x: W * .61, y: H * .664 },    // 煤灰脚印
+      ];
+    }
+    if (idx === 1) {
+      return [
+        { x: W * .36, y: H * .432 },    // 饼干罐
+        { x: W * .738, y: H * .478 },   // 门把煤灰手印
+        { x: W * .80, y: H * .662 },    // 门槛雪水
+      ];
+    }
+    if (idx === 2) {
+      return [
+        { x: W * .455, y: H * .628 },   // 靴印
+        { x: W * .73, y: H * .452 },    // 篱笆白绒毛
+        { x: W * .295, y: H * .622 },   // 包装纸
+      ];
+    }
+    if (idx === 3) {
+      const u = Math.min(H * .2, W * .36);
+      const base = H * .68;
+      const lampX = W * .17;
+      return [
+        { x: lampX + u * .3, y: base - u * 1.7 },   // 路灯上的红手套
+        { x: W * .50, y: H * .684 },                // 雪橇滑痕
+        { x: W * .655, y: H * .69 },                // 铃铛
+      ];
+    }
+    const L = sleuthForestLayout();
+    return [
+      { x: L.printX, y: L.printY },
+      { x: L.peekX + L.u * .16, y: L.peekY + L.u * .1 },
+      { x: L.bellX, y: L.bellY },
+    ];
+  }
+
+  function updateSleuthHud() {
+    const sc = SLEUTH_SCENES[sleuth.scene];
+    if (sEls.place) sEls.place.textContent = sc.place;
+    if (sEls.stage) sEls.stage.textContent = sc.station;
+    if (sEls.dots) {
+      sEls.dots.innerHTML = "";
+      for (let i = 0; i < SLEUTH_SCENES.length; i++) {
+        const dot = document.createElement("i");
+        if (i < sleuth.scene) dot.className = "is-done";
+        else if (i === sleuth.scene) dot.className = "is-active";
+        sEls.dots.appendChild(dot);
+      }
+    }
+    const total = sc.clues.length;
+    const got = sleuth.found.filter(Boolean).length;
+    if (sEls.clueCount) sEls.clueCount.textContent = `线索 ${got} / ${total}`;
+  }
+
+  function renderSleuthHotspots() {
+    if (!sEls.hotspots) return;
+    const sc = SLEUTH_SCENES[sleuth.scene];
+    const anchors = sleuthAnchors(sleuth.scene);
+    sEls.hotspots.innerHTML = "";
+    sc.clues.forEach((c, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sleuth-spot" + (sleuth.found[i] ? " is-found" : "");
+      b.dataset.clue = String(i);
+      b.style.left = (anchors[i].x / viewS.W * 100).toFixed(2) + "%";
+      b.style.top = (anchors[i].y / viewS.H * 100).toFixed(2) + "%";
+      b.setAttribute("aria-label", sleuth.found[i] ? `线索：${c.short}（已找到）` : "可疑的痕迹，点击查看");
+      if (sleuth.found[i]) b.setAttribute("aria-pressed", "true");
+      b.innerHTML = `<i aria-hidden="true">${sleuth.found[i] ? "✓" : c.icon}</i>`;
+      b.addEventListener("click", () => onSleuthClue(i));
+      sEls.hotspots.appendChild(b);
+    });
+  }
+
+  function resetSleuthScene(idx) {
+    sleuth.scene = idx;
+    sleuth.found = SLEUTH_SCENES[idx].clues.map(() => false);
+    sleuth.sceneT = 0;
+    sleuth.friendHop = 0;
+    sleuth.answering = false;
+    sleuth.treeShake = 0;
+    fx.length = 0;
+    sEls.root.classList.remove("is-question");
+    sEls.question.classList.remove("is-active");
+    sEls.notebook.innerHTML = "";
+    if (sEls.toast) sEls.toast.classList.remove("is-visible");
+    const sc = SLEUTH_SCENES[idx];
+    if (sEls.hintText) sEls.hintText.textContent = idx === 0
+      ? "点击画面里闪烁的痕迹，找出圣诞老人留下的线索"
+      : "新的地方，又有新的痕迹在闪…";
+    updateSleuthHud();
+    renderSleuthHotspots();
+  }
+
+  function sleuthToast(text) {
+    if (!sEls.toast) return;
+    sEls.toast.textContent = text;
+    sEls.toast.classList.add("is-visible");
+    window.clearTimeout(sleuth.toastTimer);
+    sleuth.toastTimer = window.setTimeout(() => sEls.toast && sEls.toast.classList.remove("is-visible"), 2600);
+  }
+
+  function spawnSleuthSparkles(x, y, n = 10, color = "#ffe27a") {
+    for (let i = 0; i < n; i++) {
+      fx.push({
+        kind: "star", x, y, vx: (Math.random() - .5) * 260, vy: -60 - Math.random() * 170,
+        life: .6, max: .6, size: 6 + Math.random() * 6, color: i % 2 ? color : "#fff8e2",
+        rot: Math.random() * 6, vr: (Math.random() - .5) * 10, grav: 240,
+      });
+    }
+    fx.push({ kind: "ring", x, y, vx: 0, vy: 0, life: .32, max: .32, size: 18, color });
+  }
+
+  function sleuthSound() {
+    if (!bridge || !bridge.tone || bridge.getSound && !bridge.getSound()) return;
+    const notes = [...arguments];
+    notes.forEach(([f, t, d, v, type]) => bridge.tone(f, t, d, v, type || "triangle"));
+  }
+
+  function onSleuthClue(i) {
+    if (sleuth.mode !== "clues" || sleuth.found[i]) return;
+    const sc = SLEUTH_SCENES[sleuth.scene];
+    const c = sc.clues[i];
+    sleuth.found[i] = true;
+    sleuth.friendHop = .5;
+    const a = sleuthAnchors(sleuth.scene)[i];
+    spawnSleuthSparkles(a.x, a.y, 10);
+    sleuthSound([659.25, 0, .1, .03], [987.77, .06, .18, .03]);
+    sleuthToast(c.text);
+    if (sEls.hintText) sEls.hintText.textContent = c.text;
+    // 笔记本
+    const note = document.createElement("span");
+    note.className = "sleuth-note";
+    note.innerHTML = `<i aria-hidden="true">✓</i>${c.short}`;
+    sEls.notebook.appendChild(note);
+    renderSleuthHotspots();
+    updateSleuthHud();
+    if (sleuth.found.every(Boolean)) {
+      window.setTimeout(() => {
+        if (sleuth.active && sleuth.mode === "clues" && sleuth.found.every(Boolean)) openSleuthQuestion();
+      }, 620);
+    }
+  }
+
+  function openSleuthQuestion() {
+    const sc = SLEUTH_SCENES[sleuth.scene];
+    const q = sc.question;
+    sleuth.mode = "question";
+    sEls.root.dataset.mode = "question";
+    sEls.root.classList.add("is-question");
+    sEls.hotspots.innerHTML = "";
+    sEls.toast.classList.remove("is-visible");
+    sEls.qPrompt.textContent = q.prompt;
+    sEls.qHint.textContent = "";
+    sEls.qHint.className = "sleuth-q-hint";
+    sEls.options.innerHTML = "";
+    q.options.forEach((opt, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sleuth-option" + (opt.final ? " is-final" : "");
+      b.dataset.option = String(i);
+      b.innerHTML = opt.final
+        ? `<i aria-hidden="true">${opt.icon}</i><b>${opt.label}</b>`
+        : `<i aria-hidden="true">${opt.icon}</i><b>${opt.label}</b><small>${opt.sub || ""}</small>`;
+      b.addEventListener("click", () => onSleuthOption(i));
+      sEls.options.appendChild(b);
+    });
+    sEls.question.classList.add("is-active");
+    sleuthSound([523.25, 0, .14, .028], [783.99, .07, .2, .028]);
+    window.setTimeout(() => {
+      if (sleuth.mode === "question") {
+        const first = sEls.options.querySelector(".sleuth-option");
+        if (first) first.focus({ preventScroll: true });
+      }
+    }, 260);
+  }
+
+  function onSleuthOption(i) {
+    if (sleuth.mode !== "question" || sleuth.answering) return;
+    const sc = SLEUTH_SCENES[sleuth.scene];
+    const opt = sc.question.options[i];
+    const btn = sEls.options.querySelector(`[data-option="${i}"]`);
+    if (!opt || !btn) return;
+    if (opt.final) {
+      startSleuthReveal();
+      return;
+    }
+    if (opt.correct) {
+      sleuth.answering = true;
+      btn.classList.add("is-correct");
+      sEls.qHint.textContent = opt.correctText || "答对了！";
+      sEls.qHint.className = "sleuth-q-hint is-good";
+      sEls.options.querySelectorAll(".sleuth-option").forEach(b => { b.disabled = true; });
+      sleuthSound([659.25, 0, .12, .03], [783.99, .07, .12, .03], [1046.5, .14, .28, .034]);
+      const rect = btn.getBoundingClientRect();
+      const rootRect = sEls.root.getBoundingClientRect();
+      spawnSleuthSparkles(rect.left - rootRect.left + rect.width / 2, rect.top - rootRect.top + rect.height / 2, 16);
+      window.setTimeout(() => {
+        if (sleuth.active && sleuth.mode === "question") beginSleuthTransition(sc.next);
+      }, 780);
+    } else {
+      btn.classList.remove("is-wrong");
+      void btn.offsetWidth;
+      btn.classList.add("is-wrong");
+      sEls.qHint.textContent = opt.hint || "再想想看…";
+      sEls.qHint.className = "sleuth-q-hint";
+      sleuthSound([233.08, 0, .14, .03, "triangle"], [185, .09, .18, .028, "triangle"]);
+      window.setTimeout(() => {
+        if (!btn.classList.contains("is-correct")) {
+          btn.classList.remove("is-wrong");
+          btn.classList.add("is-tried");
+          btn.disabled = true;
+        }
+      }, 460);
+    }
+  }
+
+  function beginSleuthTransition(nextIdx) {
+    if (nextIdx == null || nextIdx < 0) return;
+    sleuth.mode = "transition";
+    sEls.root.dataset.mode = "transition";
+    sleuth.nextScene = nextIdx;
+    sleuth.transitionT = 1.25;
+    sEls.root.classList.remove("is-question");
+    sEls.question.classList.remove("is-active");
+    const target = SLEUTH_SCENES[nextIdx];
+    sEls.flashTitle.textContent = target.arriveTitle || target.place;
+    sEls.flashSub.textContent = target.arriveSub || "顺着线索继续追…";
+    sEls.flash.className = "sleuth-flash is-visible is-soft";
+    sleuthSound([392, 0, .16, .026], [523.25, .1, .16, .026], [659.25, .2, .24, .03]);
+  }
+
+  function startSleuthReveal() {
+    if (sleuth.mode !== "question") return;
+    sleuth.mode = "reveal";
+    sEls.root.dataset.mode = "reveal";
+    sEls.root.classList.remove("is-question");
+    sEls.question.classList.remove("is-active");
+    sEls.toast.classList.remove("is-visible");
+    sleuth.revealT = 0;
+    sleuth.revealEv = {};
+    sleuth.treeShake = 0;
+    sEls.flash.className = "sleuth-flash";
+  }
+
+  function sleuthFinishChase() {
+    if (sleuth.mode === "chase") return;
+    sleuth.mode = "chase";
+    if (bridge && bridge.onSleuthChase) bridge.onSleuthChase();
+  }
+
+  function stepSleuth(dt) {
+    sleuth.sceneT += dt;
+    if (sleuth.friendHop > 0) sleuth.friendHop = Math.max(0, sleuth.friendHop - dt);
+    if (sleuth.treeShake > 0) sleuth.treeShake = Math.max(0, sleuth.treeShake - dt * 1.4);
+    if (sleuth.dxT > 0) sleuth.dxT = Math.max(0, sleuth.dxT - dt);
+    sleuth.dx = sleuth.dxT > 0 ? Math.sin(sleuth.dxT * 52) * sleuth.dxT * 8 : 0;
+    if (sleuth.mode === "transition") {
+      sleuth.transitionT -= dt;
+      if (sleuth.transitionT <= 0) {
+        sEls.flash.className = "sleuth-flash";
+        resetSleuthScene(sleuth.nextScene);
+        sleuth.mode = "clues";
+        sEls.root.dataset.mode = "clues";
+        sleuthToast("到" + SLEUTH_SCENES[sleuth.scene].place.split(" · ").pop() + "了，继续找线索！");
+      }
+    } else if (sleuth.mode === "reveal") {
+      sleuth.revealT += dt;
+      const t = sleuth.revealT, ev = sleuth.revealEv;
+      const L = sleuthForestLayout();
+      if (t >= 1.05 && !ev.pop) {
+        ev.pop = true;
+        sleuth.treeShake = .62;
+        sleuth.dxT = .42;
+        sleuthSound([392, 0, .1, .03], [587.33, .06, .1, .03], [783.99, .12, .16, .034], [987.77, .2, .2, .03]);
+        for (let i = 0; i < 12; i++) {
+          fx.push({
+            kind: "star", x: L.treeX + L.canopy * (.4 + Math.random() * .8), y: L.baseY - L.u * (.4 + Math.random() * 1.4),
+            vx: (Math.random() - .3) * 240, vy: -40 - Math.random() * 140, life: .7, max: .7,
+            size: 6 + Math.random() * 6, color: i % 2 ? "#ffffff" : "#ffe9b0",
+            rot: Math.random() * 6, vr: (Math.random() - .5) * 9, grav: 160,
+          });
+        }
+      }
+      if (t >= 1.95 && !ev.bolt) {
+        ev.bolt = true;
+        sleuthSound([523.25, 0, .09, .032], [659.25, .06, .09, .032], [783.99, .12, .12, .034], [220, 0, .2, .025, "triangle"]);
+      }
+      if (t >= 2.2 && !ev.shout) {
+        ev.shout = true;
+        sleuthSound([587.33, 0, .1, .03], [739.99, .07, .18, .03]);
+      }
+      if (t >= 2.84 && !ev.flash) {
+        ev.flash = true;
+        sEls.flashTitle.textContent = "圣诞老人逃跑啦！";
+        sEls.flashSub.textContent = "快追上去，把礼物追回来！";
+        sEls.flash.className = "sleuth-flash is-visible is-chase";
+        if (bridge && bridge.tone) {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bridge.tone(f, i * .07, .4, .034, "triangle"));
+        }
+      }
+      if (t >= SLEUTH_REVEAL_END) sleuthFinishChase();
+    }
+    if (sleuth.active) updateFx(dt);
+  }
+
+  function updateSleuthSnow(dt) {
+    run.snowAmt = 1;
+    run.snowTime = (run.snowTime || 0) + dt;
+    for (const f of snowflakes) {
+      f.y += f.sp * dt * 1.15;
+      f.x += (f.drift + Math.sin(run.snowTime * .8 + f.ph) * .018) * dt;
+      if (f.y > 1.04) { f.y = -.04; f.x = Math.random(); }
+      if (f.x > 1.04) f.x -= 1.08; else if (f.x < -.04) f.x += 1.08;
+    }
+  }
+
+  function sleuthFrame(now) {
+    if (!sleuth.active) return;
+    const dtRaw = Math.min(.1, Math.max(.001, (now - sleuth.lastNow) / 1000));
+    sleuth.lastNow = now;
+    stepSleuth(dtRaw);
+    if (sleuth.active) {
+      updateSleuthSnow(dtRaw);
+      renderSleuth(now / 1000, dtRaw);
+    }
+    if (sleuth.active) sleuth.raf = requestAnimationFrame(sleuthFrame);
+  }
+
+  function openSleuth() {
+    if (sleuth.active) return;
+    loadImages();
+    ensureBgAssets();
+    sleuth.active = true;
+    sleuth.mode = "intro";
+    sleuth.answering = false;
+    sleuth.sceneT = 0;
+    sleuth.friendHop = 0;
+    sleuth.revealT = 0;
+    sleuth.treeShake = 0;
+    fx.length = 0;
+    sleuthResize();
+    sEls.root.dataset.mode = "intro";
+    resetSleuthScene(0);
+    sEls.hotspots.innerHTML = "";
+    sEls.flash.className = "sleuth-flash";
+    sEls.intro.classList.add("is-visible");
+    sEls.intro.setAttribute("aria-hidden", "false");
+    sleuth.lastNow = performance.now();
+    cancelAnimationFrame(sleuth.raf);
+    sleuth.raf = requestAnimationFrame(sleuthFrame);
+    window.setTimeout(() => {
+      if (sleuth.active && sleuth.mode === "intro") sEls.startBtn.focus({ preventScroll: true });
+    }, 90);
+  }
+
+  function closeSleuth() {
+    sleuth.active = false;
+    sleuth.mode = "closed";
+    cancelAnimationFrame(sleuth.raf);
+    sleuth.raf = 0;
+    window.clearTimeout(sleuth.toastTimer);
+    fx.length = 0;
+    if (sEls.root) {
+      sEls.root.dataset.mode = "closed";
+      sEls.root.classList.remove("is-question");
+      sEls.intro.classList.remove("is-visible");
+      sEls.intro.setAttribute("aria-hidden", "true");
+      sEls.flash.className = "sleuth-flash";
+      sEls.toast.classList.remove("is-visible");
+      sEls.question.classList.remove("is-active");
+      sEls.hotspots.innerHTML = "";
+    }
+  }
+
+  function sleuthStart() {
+    if (!sleuth.active || sleuth.mode !== "intro") return;
+    sEls.intro.classList.remove("is-visible");
+    sEls.intro.setAttribute("aria-hidden", "true");
+    sleuth.mode = "clues";
+    sEls.root.dataset.mode = "clues";
+    resetSleuthScene(0);
+    sleuthSound([523.25, 0, .14, .03], [659.25, .08, .14, .03], [783.99, .16, .22, .032]);
+    window.setTimeout(() => {
+      if (sleuth.active && sleuth.mode === "clues") {
+        const first = sEls.hotspots.querySelector(".sleuth-spot");
+        if (first) first.focus({ preventScroll: true });
+      }
+    }, 320);
+  }
+
+  function handleSleuthKey(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (bridge && bridge.onSleuthClose) bridge.onSleuthClose("quit");
+      return true;
+    }
+    if (sleuth.mode === "intro" && event.key === "Enter") {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag !== "BUTTON") { event.preventDefault(); sleuthStart(); }
+    }
+    return true;
+  }
+
+  function bindSleuthDom() {
+    if (!sEls.startBtn) return;
+    sEls.startBtn.addEventListener("click", sleuthStart);
+    sEls.backBtn.addEventListener("click", () => { if (bridge && bridge.onSleuthClose) bridge.onSleuthClose("quit"); });
+    sEls.exitBtn.addEventListener("click", () => { if (bridge && bridge.onSleuthClose) bridge.onSleuthClose("quit"); });
+    sEls.root.addEventListener("contextmenu", e => e.preventDefault());
+  }
+
+  function refreshSleuthLayout() {
+    if (!sleuth.active) return;
+    if (sleuth.mode === "clues") renderSleuthHotspots();
+  }
+
+  function sleuthSnapshot() {
+    const sc = SLEUTH_SCENES[sleuth.scene] || SLEUTH_SCENES[0];
+    return {
+      active: sleuth.active, mode: sleuth.mode, scene: sleuth.scene, key: sc.key,
+      place: sc.place, found: sleuth.found.slice(), clues: sc.clues.length,
+      questionVisible: !!(sEls.question && sEls.question.classList.contains("is-active")),
+      introVisible: !!(sEls.intro && sEls.intro.classList.contains("is-visible")),
+      flashVisible: !!(sEls.flash && sEls.flash.classList.contains("is-visible")),
+      flashTitle: sEls.flashTitle ? sEls.flashTitle.textContent : "",
+      revealT: +sleuth.revealT.toFixed(2),
+      hotspotCount: sEls.hotspots ? sEls.hotspots.querySelectorAll(".sleuth-spot").length : 0,
+      optionCount: sEls.options ? sEls.options.querySelectorAll(".sleuth-option").length : 0,
+      notebookCount: sEls.notebook ? sEls.notebook.querySelectorAll(".sleuth-note").length : 0,
+      clueText: sEls.clueCount ? sEls.clueCount.textContent : "",
+      hint: sEls.qHint ? sEls.qHint.textContent : "",
+    };
+  }
+
+  // —— 圣诞寻踪 · 场景绘制 ——
+  function friendSizeS() {
+    return clamp(Math.min(viewS.H * .2, viewS.W * .3), 84, 190);
+  }
+
+  function sleuthVignette(g, W, H) {
+    const R = Math.max(W, H);
+    const vg = g.createRadialGradient(W / 2, H * .46, R * .28, W / 2, H * .5, R * .78);
+    vg.addColorStop(0, "rgba(4,10,28,0)");
+    vg.addColorStop(1, "rgba(4,10,28,.46)");
+    g.fillStyle = vg;
+    g.fillRect(0, 0, W, H);
+  }
+
+  function sleuthMoon(g, x, y, r) {
+    const gl = g.createRadialGradient(x, y, r * .3, x, y, r * 4.2);
+    gl.addColorStop(0, "rgba(224,238,255,.5)");
+    gl.addColorStop(.4, "rgba(190,215,255,.16)");
+    gl.addColorStop(1, "rgba(190,215,255,0)");
+    g.fillStyle = gl;
+    g.beginPath(); g.arc(x, y, r * 4.2, 0, TAU); g.fill();
+    const disc = g.createRadialGradient(x - r * .3, y - r * .3, r * .1, x, y, r);
+    disc.addColorStop(0, "#ffffff");
+    disc.addColorStop(1, "#dfeaff");
+    g.fillStyle = disc;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    g.fillStyle = "rgba(150,178,220,.38)";
+    g.beginPath();
+    g.arc(x - r * .28, y - r * .16, r * .2, 0, TAU);
+    g.arc(x + r * .26, y + r * .18, r * .14, 0, TAU);
+    g.arc(x + r * .05, y - r * .3, r * .09, 0, TAU);
+    g.fill();
+  }
+
+  function sleuthPineSil(g, x, baseY, h, color) {
+    g.fillStyle = color;
+    const w = h * .44;
+    for (let t = 0; t < 3; t++) {
+      const tw = w * (1 - t * .24), yb = baseY - h * (t * .28), yt = baseY - h * (.62 + t * .28);
+      g.beginPath(); g.moveTo(x - tw, yb); g.lineTo(x, yt); g.lineTo(x + tw, yb); g.closePath(); g.fill();
+    }
+  }
+
+  function sleuthMiniPine(g, x, baseY, height, opts) {
+    g.save();
+    g.translate(x, baseY);
+    g.scale(height / 2.0, height / 2.0);
+    scPine(g, opts || { snow: true, lit: false, glow: false });
+    g.restore();
+  }
+
+  function sleuthNightBase(g, W, H, horizonY, now, o = {}) {
+    const sky = g.createLinearGradient(0, 0, 0, horizonY + 8);
+    sky.addColorStop(0, o.top || "#050f29");
+    sky.addColorStop(.5, o.mid || "#122a5c");
+    sky.addColorStop(.86, o.low || "#2b4c83");
+    sky.addColorStop(1, o.horizon || "#5c5590");
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, horizonY + 10);
+    const A = ensureBgAssets();
+    for (const s of A.stars) {
+      const sy = s.y * horizonY * 2.1;
+      if (sy > horizonY * .84) continue;
+      const a = (.4 + .6 * Math.abs(Math.sin(now * 1.2 + s.ph))) * (1 - sy / (horizonY * .98));
+      g.fillStyle = `rgba(255,248,234,${clamp(a, 0, 1).toFixed(3)})`;
+      g.beginPath(); g.arc(s.x * W, sy, s.r * .9, 0, TAU); g.fill();
+    }
+    const aur = o.aurora == null ? .35 : o.aurora;
+    if (aur > .02) {
+      g.save();
+      g.globalCompositeOperation = "lighter";
+      g.lineCap = "round";
+      for (let b = 0; b < 2; b++) {
+        const yBase = horizonY * (.27 + b * .16);
+        const gr = g.createLinearGradient(0, 0, W, 0);
+        if (b === 0) {
+          gr.addColorStop(0, "rgba(70,255,190,0)");
+          gr.addColorStop(.35, "rgba(90,255,196,.5)");
+          gr.addColorStop(.7, "rgba(120,170,255,.32)");
+          gr.addColorStop(1, "rgba(190,120,255,0)");
+        } else {
+          gr.addColorStop(0, "rgba(190,130,255,0)");
+          gr.addColorStop(.5, "rgba(170,140,255,.34)");
+          gr.addColorStop(1, "rgba(90,220,255,0)");
+        }
+        g.strokeStyle = gr;
+        g.globalAlpha = Math.min(1, aur * (b ? .72 : 1));
+        g.lineWidth = Math.max(10, H * (.032 + b * .012));
+        g.beginPath();
+        for (let x = -20; x <= W + 28; x += 22) {
+          const y = yBase + Math.sin(x * .008 + now * .2 + b * 1.7) * horizonY * .08 + Math.sin(x * .017 - now * .15 + b) * horizonY * .035;
+          if (x <= -20) g.moveTo(x, y); else g.lineTo(x, y);
+        }
+        g.stroke();
+      }
+      g.restore();
+    }
+    if (o.moon !== false) {
+      const mr = (o.moonR || .05) * Math.min(W, H);
+      sleuthMoon(g, (o.moonX == null ? .76 : o.moonX) * W, (o.moonY == null ? .2 : o.moonY) * H, mr);
+    }
+    const far = o.farCol || "#0f2a4e";
+    const rnd = mulberry32(o.seed || 77);
+    const n = Math.round(W / 34);
+    g.fillStyle = far;
+    for (let i = 0; i <= n; i++) {
+      const px = ((i + rnd() * .6) / n) * W;
+      const h = H * (.035 + rnd() * .055);
+      sleuthPineSil(g, px, horizonY + 2, h, far);
+    }
+    if (o.town) {
+      for (let i = 0; i < 7; i++) {
+        const px = ((i + .3 + rnd() * .4) / 7) * W, bw = W * (.045 + rnd() * .03), bh = H * (.022 + rnd() * .018);
+        const by = horizonY - H * .004;
+        g.fillStyle = far;
+        g.fillRect(px, by - bh, bw, bh + 4);
+        g.beginPath(); g.moveTo(px - bw * .1, by - bh); g.lineTo(px + bw * .5, by - bh * 1.6); g.lineTo(px + bw * 1.1, by - bh); g.closePath(); g.fill();
+        g.fillStyle = "rgba(255,214,130,.85)";
+        g.fillRect(px + bw * .2, by - bh * .62, bw * .16, bh * .3);
+        if (bw > W * .05) g.fillRect(px + bw * .6, by - bh * .62, bw * .16, bh * .3);
+      }
+    }
+    const gr = g.createLinearGradient(0, horizonY, 0, H);
+    gr.addColorStop(0, o.groundFar || "#a9c6e4");
+    gr.addColorStop(.35, o.groundNear || "#d3e4f8");
+    gr.addColorStop(1, o.groundDeep || "#e6f0fc");
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(0, horizonY + 4);
+    g.quadraticCurveTo(W * .3, horizonY - H * .012, W * .6, horizonY + H * .004);
+    g.quadraticCurveTo(W * .82, horizonY + H * .012, W, horizonY - H * .004);
+    g.lineTo(W, H); g.lineTo(0, H);
+    g.closePath(); g.fill();
+    const haze = g.createLinearGradient(0, horizonY, 0, horizonY + H * .12);
+    haze.addColorStop(0, "rgba(190,215,240,.34)");
+    haze.addColorStop(1, "rgba(190,215,240,0)");
+    g.fillStyle = haze;
+    g.fillRect(0, horizonY - 2, W, H * .12);
+  }
+
+  function sleuthIndoorRoom(g, W, H, floorY) {
+    const wall = g.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, "#0c4136");
+    wall.addColorStop(.5, "#093428");
+    wall.addColorStop(1, "#06261f");
+    g.fillStyle = wall;
+    g.fillRect(0, 0, W, floorY + 2);
+    const sw = Math.max(22, W * .055);
+    for (let x = 0; x < W; x += sw * 2) {
+      g.fillStyle = "rgba(255,255,255,.028)";
+      g.fillRect(x, 0, sw, floorY);
+    }
+    for (let y = H * .05; y < floorY * .92; y += Math.max(46, H * .085)) {
+      for (let x = 0; x < W; x += sw) {
+        g.fillStyle = "rgba(210,240,225,.055)";
+        g.beginPath(); g.moveTo(x, y - 3); g.lineTo(x + 3, y); g.lineTo(x, y + 3); g.lineTo(x - 3, y); g.closePath(); g.fill();
+      }
+    }
+    const wainTop = floorY - H * .13;
+    g.fillStyle = "#052b24";
+    g.fillRect(0, wainTop, W, floorY - wainTop);
+    g.fillStyle = "rgba(255,255,255,.055)";
+    g.fillRect(0, wainTop, W, 2);
+    const pw = Math.max(34, W * .1);
+    for (let x = 8; x < W; x += pw) {
+      g.strokeStyle = "rgba(180,230,205,.09)";
+      g.lineWidth = 1.5;
+      rr(g, x, wainTop + 8, pw - 16, floorY - wainTop - 16, 3);
+      g.stroke();
+    }
+    const floor = g.createLinearGradient(0, floorY, 0, H);
+    floor.addColorStop(0, "#3b2318");
+    floor.addColorStop(1, "#1d0f09");
+    g.fillStyle = floor;
+    g.fillRect(0, floorY, W, H - floorY);
+    g.strokeStyle = "rgba(0,0,0,.3)";
+    g.lineWidth = 1.5;
+    const rows = 4;
+    for (let i = 1; i <= rows; i++) {
+      const y = floorY + (H - floorY) * Math.pow(i / rows, 1.35);
+      g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+    }
+    for (let i = 0; i < 8; i++) {
+      const x = (i + .3) * W / 8;
+      g.beginPath(); g.moveTo(x, floorY + (H - floorY) * .05); g.lineTo(x + (i % 2 ? 14 : -10), H); g.stroke();
+    }
+    g.fillStyle = "#04201b";
+    g.fillRect(0, floorY - 5, W, 7);
+    g.fillStyle = "rgba(255,220,160,.09)";
+    g.fillRect(0, floorY - 6, W, 2);
+  }
+
+  function sleuthWindow(g, x, y, w, h, now) {
+    g.fillStyle = "#d9c193";
+    rr(g, x - 8, y - 8, w + 16, h + 16, 8); g.fill();
+    g.fillStyle = "#8a6a3e";
+    rr(g, x - 3, y - 3, w + 6, h + 6, 4); g.fill();
+    g.save();
+    rr(g, x, y, w, h, 3); g.clip();
+    const sky = g.createLinearGradient(0, y, 0, y + h);
+    sky.addColorStop(0, "#071733");
+    sky.addColorStop(.7, "#17356b");
+    sky.addColorStop(1, "#2f5a8a");
+    g.fillStyle = sky;
+    g.fillRect(x, y, w, h);
+    g.fillStyle = "rgba(232,242,255,.92)";
+    g.beginPath(); g.arc(x + w * .72, y + h * .26, Math.min(w, h) * .13, 0, TAU); g.fill();
+    for (let i = 0; i < 5; i++) {
+      const px = x + w * (.08 + i * .2), ph = h * (.22 + (i % 2) * .1);
+      g.fillStyle = "#0c2547";
+      g.beginPath(); g.moveTo(px - w * .08, y + h); g.lineTo(px, y + h - ph); g.lineTo(px + w * .08, y + h); g.closePath(); g.fill();
+    }
+    g.fillStyle = "#dbe9ff";
+    g.beginPath();
+    g.moveTo(x, y + h);
+    g.lineTo(x, y + h * .86);
+    g.quadraticCurveTo(x + w * .5, y + h * .78, x + w, y + h * .88);
+    g.lineTo(x + w, y + h); g.closePath(); g.fill();
+    g.fillStyle = "#ffffff";
+    for (let i = 0; i < 14; i++) {
+      const fx = x + ((hash(i * 3 + 1) + now * .025 * (.5 + hash(i) * .7)) % 1) * w;
+      const fy = y + ((hash(i * 5 + 2) + now * .05 * (.6 + hash(i * 2) * .6)) % 1) * h;
+      g.globalAlpha = .45 + .4 * Math.sin(now * 2 + i);
+      g.beginPath(); g.arc(fx, fy, 1.4 + hash(i * 11) * 1.6, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+    g.restore();
+    g.fillStyle = "#e2cc9f";
+    g.fillRect(x + w / 2 - 3, y, 6, h);
+    g.fillRect(x, y + h * .48 - 3, w, 6);
+    g.fillStyle = "#f6fbff";
+    rr(g, x - 12, y + h + 4, w + 24, 10, 5); g.fill();
+    g.fillStyle = "rgba(160,190,230,.35)";
+    g.fillRect(x - 12, y + h + 12, w + 24, 3);
+  }
+
+  function sleuthCurtain(g, x, top, w, bottom, side) {
+    const gr = g.createLinearGradient(x, 0, x + w, 0);
+    gr.addColorStop(0, "#7c1f28");
+    gr.addColorStop(.45, "#b23a44");
+    gr.addColorStop(.72, "#8f2530");
+    gr.addColorStop(1, "#6d1822");
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(x, top);
+    g.lineTo(x + w, top);
+    g.quadraticCurveTo(x + w * (side > 0 ? .7 : .96), top + (bottom - top) * .5, x + w * (side > 0 ? .6 : .9), bottom);
+    g.lineTo(x + w * (side > 0 ? .32 : .48), bottom);
+    g.quadraticCurveTo(x + w * (side > 0 ? .5 : .32), top + (bottom - top) * .5, x, top);
+    g.closePath(); g.fill();
+    g.strokeStyle = "rgba(60,10,16,.35)";
+    g.lineWidth = Math.max(1.5, w * .035);
+    for (let i = 1; i <= 3; i++) {
+      const fx = x + w * (i / 4);
+      g.beginPath();
+      g.moveTo(fx, top + 6);
+      g.quadraticCurveTo(fx + w * .07 * side, top + (bottom - top) * .5, fx + w * .03 * side, bottom - 6);
+      g.stroke();
+    }
+  }
+
+  function sleuthWreath(g, x, y, r) {
+    g.save();
+    g.strokeStyle = "#1f7a55";
+    g.lineWidth = r * .42;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
+    g.strokeStyle = "#2f9a6c";
+    g.lineWidth = r * .2;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
+    const cols = ["#e5484d", "#ffd76a", "#fff3d0"];
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8 + .3;
+      g.fillStyle = cols[i % 3];
+      g.beginPath(); g.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, r * .13, 0, TAU); g.fill();
+    }
+    g.fillStyle = "#d9433f";
+    g.beginPath();
+    g.ellipse(x - r * .22, y + r * .95, r * .3, r * .18, -.5, 0, TAU);
+    g.ellipse(x + r * .22, y + r * .95, r * .3, r * .18, .5, 0, TAU);
+    g.fill();
+    g.beginPath(); g.moveTo(x - r * .08, y + r * 1.02); g.lineTo(x - r * .24, y + r * 1.62); g.lineTo(x - r * .02, y + r * 1.28); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(x + r * .08, y + r * 1.02); g.lineTo(x + r * .24, y + r * 1.62); g.lineTo(x + r * .02, y + r * 1.28); g.closePath(); g.fill();
+    g.fillStyle = "#ffd76a";
+    g.beginPath(); g.arc(x, y + r * .98, r * .13, 0, TAU); g.fill();
+    g.restore();
+  }
+
+  function sleuthStringLights(g, x0, y0, x1, y1, sag, n, now) {
+    const cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2 + sag * 2;
+    g.strokeStyle = "rgba(30,25,20,.65)";
+    g.lineWidth = Math.max(1.4, Math.abs(x1 - x0) * .004 + 1.1);
+    g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cxm, cym, x1, y1); g.stroke();
+    const cols = ["#ffd76a", "#ff8a6b", "#8fd8ff", "#ffe9b0", "#ff9ad0"];
+    for (let i = 1; i <= n; i++) {
+      const t = i / (n + 1);
+      const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cxm + t * t * x1;
+      const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cym + t * t * y1;
+      const c = cols[i % cols.length], tw = .65 + .35 * Math.sin(now * 2.2 + i * 1.3);
+      g.fillStyle = "rgba(255,220,140,.22)";
+      g.beginPath(); g.arc(x, y + 6, 10, 0, TAU); g.fill();
+      g.globalAlpha = tw;
+      g.fillStyle = c;
+      g.beginPath(); g.arc(x, y + 6, 4.5, 0, TAU); g.fill();
+      g.globalAlpha = 1;
+    }
+  }
+
+  function sleuthBootPrint(g, x, y, s, ang, color) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(ang);
+    g.fillStyle = color || "rgba(30,36,58,.72)";
+    g.beginPath(); g.ellipse(s * .08, 0, s * .62, s * .32, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(-s * .52, 0, s * .26, s * .24, 0, 0, TAU); g.fill();
+    g.fillStyle = "rgba(255,255,255,.24)";
+    g.beginPath(); g.ellipse(s * .05, -s * .05, s * .34, s * .11, 0, 0, TAU); g.fill();
+    g.restore();
+  }
+
+  function drawMagnifier(g, x, y, r, rot) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    g.strokeStyle = "#f3c65b";
+    g.lineWidth = Math.max(2, r * .22);
+    g.beginPath(); g.arc(0, 0, r * .62, 0, TAU); g.stroke();
+    g.fillStyle = "rgba(180,230,255,.35)";
+    g.beginPath(); g.arc(0, 0, r * .52, 0, TAU); g.fill();
+    g.strokeStyle = "#8a5426";
+    g.lineWidth = Math.max(2.5, r * .3);
+    g.lineCap = "round";
+    g.beginPath(); g.moveTo(r * .48, r * .48); g.lineTo(r * 1.05, r * 1.05); g.stroke();
+    g.fillStyle = "rgba(255,255,255,.7)";
+    g.beginPath(); g.arc(-r * .18, -r * .2, r * .14, 0, TAU); g.fill();
+    g.restore();
+  }
+
+  function drawSleuthDetective(g, now, x, groundY, size, opts = {}) {
+    g.fillStyle = "rgba(8,14,34,.3)";
+    g.beginPath(); g.ellipse(x, groundY + 2, size * .3, size * .065, 0, 0, TAU); g.fill();
+    let pose;
+    if (opts.walk != null) {
+      const legs = stepLegs(Math.sin(opts.walk), 32, 5, 24);
+      pose = {
+        legL: legs.legL, legR: legs.legR, liftL: legs.liftL, liftR: legs.liftR,
+        tilt: (opts.tilt == null ? .08 : opts.tilt), lift: Math.abs(Math.sin(opts.walk * 2)) * size * .022,
+      };
+    } else {
+      const hop = sleuth.friendHop > 0 ? Math.sin(clamp(sleuth.friendHop / .5, 0, 1) * Math.PI) * size * .17 : 0;
+      const legs = stepLegs(Math.sin(now * 2.4), 8, 4, 8);
+      pose = {
+        legL: legs.legL, legR: legs.legR, liftL: legs.liftL, liftR: legs.liftR,
+        tilt: (opts.tilt || 0) + Math.sin(now * 1.2) * .02, lift: hop + Math.abs(Math.sin(now * 2.4)) * size * .008,
+      };
+    }
+    drawFriendFigure(g, x, groundY, size, pose);
+    if (opts.magnifier !== false) {
+      drawMagnifier(g, x + size * .4, groundY - size * .64 + Math.sin(now * 2) * size * .015, size * .145, -.5 + Math.sin(now * 1.5) * .06);
+    }
+  }
+
+  function drawSleuthSnowman(g, x, baseY, s, now) {
+    g.fillStyle = "rgba(70,100,165,.24)";
+    g.beginPath(); g.ellipse(x, baseY + 2, s * .5, s * .1, 0, 0, TAU); g.fill();
+    g.save();
+    g.translate(x, baseY + Math.sin(now * 1.4) * s * .012);
+    g.rotate(Math.sin(now * 1.1) * .03);
+    g.scale(s * 1.9, s * 1.9);
+    scSnowman(g);
+    g.restore();
+  }
+
+  function drawSleuthBell(g, x, y, s, now) {
+    g.fillStyle = "rgba(255,255,255,.66)";
+    g.beginPath(); g.ellipse(x, y + s * .2, s * .5, s * .13, 0, 0, TAU); g.fill();
+    const ring = Math.sin(now * 16) * .12;
+    g.save();
+    g.translate(x, y);
+    g.rotate(-.24 + ring);
+    g.fillStyle = "#f2c14e";
+    g.beginPath();
+    g.moveTo(-s * .32, s * .16);
+    g.quadraticCurveTo(-s * .36, -s * .3, 0, -s * .34);
+    g.quadraticCurveTo(s * .36, -s * .3, s * .32, s * .16);
+    g.lineTo(s * .44, s * .24); g.lineTo(-s * .44, s * .24);
+    g.closePath(); g.fill();
+    g.strokeStyle = "#a8761f"; g.lineWidth = Math.max(1.5, s * .06); g.stroke();
+    g.fillStyle = "#8a5a14";
+    g.beginPath(); g.arc(0, s * .27, s * .13, 0, TAU); g.fill();
+    g.fillStyle = "#e5484d";
+    g.beginPath(); g.arc(0, -s * .36, s * .14, 0, TAU); g.fill();
+    g.fillStyle = "rgba(255,255,255,.55)";
+    g.beginPath(); g.ellipse(-s * .12, -s * .1, s * .09, s * .12, .4, 0, TAU); g.fill();
+    g.restore();
+    g.strokeStyle = "rgba(255,224,150,.7)";
+    g.lineWidth = Math.max(2, s * .07);
+    g.lineCap = "round";
+    for (let i = 1; i <= 2; i++) {
+      g.beginPath(); g.arc(x + s * .06, y, s * (.55 + i * .24), -.9 + ring, -.1 + ring); g.stroke();
+      g.beginPath(); g.arc(x - s * .06, y, s * (.55 + i * .24), Math.PI + .1 + ring, Math.PI + .9 + ring); g.stroke();
+    }
+  }
+
+  // —— 第 1 站：家里 · 客厅 ——
+  function drawSleuthLiving(g, W, H, now) {
+    const floorY = H * .60;
+    const S = Math.min(W, H);
+    sleuthIndoorRoom(g, W, H, floorY);
+    // 地毯
+    g.fillStyle = "#6e2429";
+    rr(g, W * .10, floorY + H * .035, W * .58, H * .115, H * .032); g.fill();
+    g.strokeStyle = "rgba(255,230,190,.35)";
+    g.lineWidth = Math.max(2, H * .004);
+    rr(g, W * .118, floorY + H * .044, W * .544, H * .097, H * .025); g.stroke();
+    // 窗户 + 窗帘
+    const wx = W * .085, wy = H * .17, ww = W * .245, wh = H * .27;
+    sleuthWindow(g, wx, wy, ww, wh, now);
+    g.strokeStyle = "#d9b36a";
+    g.lineWidth = Math.max(3, H * .006);
+    g.lineCap = "round";
+    g.beginPath(); g.moveTo(W * .045, H * .138); g.lineTo(W * .385, H * .138); g.stroke();
+    g.fillStyle = "#f3cf7d";
+    g.beginPath(); g.arc(W * .042, H * .138, H * .011, 0, TAU); g.arc(W * .388, H * .138, H * .011, 0, TAU); g.fill();
+    sleuthCurtain(g, W * .048, H * .143, W * .075, H * .575, 1);
+    sleuthCurtain(g, W * .30, H * .143, W * .085, H * .575, -1);
+    // 窗台线索：雪水 + 红白绒毛
+    const sx = W * .205, sy = H * .452;
+    g.fillStyle = "rgba(150,205,245,.78)";
+    g.beginPath(); g.ellipse(sx - W * .012, sy + 2, W * .028, H * .007, -.08, 0, TAU); g.fill();
+    g.fillStyle = "rgba(255,255,255,.6)";
+    g.beginPath(); g.ellipse(sx - W * .02, sy + 1, W * .008, H * .002, 0, 0, TAU); g.fill();
+    ["#f7f1e8", "#e5484d", "#ffffff", "#f7f1e8", "#e5484d"].forEach((c, i) => {
+      g.fillStyle = c;
+      g.beginPath(); g.arc(sx + W * .006 + (i % 2) * W * .009, sy - H * .005 - (i % 3) * H * .002, W * .0085, 0, TAU); g.fill();
+    });
+    // 花环
+    sleuthWreath(g, W * .425, H * .245, W * .042);
+    // 通往厨房的门洞
+    const dx = W * .475, dw = W * .17, dy = H * .225;
+    g.fillStyle = "#04241f";
+    rr(g, dx - W * .018, dy - H * .02, dw + W * .036, floorY - dy + H * .02, W * .014); g.fill();
+    const dg = g.createLinearGradient(0, dy, 0, floorY);
+    dg.addColorStop(0, "#ffd98a");
+    dg.addColorStop(.55, "#f2a64f");
+    dg.addColorStop(1, "#c97431");
+    g.fillStyle = dg;
+    rr(g, dx, dy, dw, floorY - dy, W * .01); g.fill();
+    g.fillStyle = "rgba(92,44,16,.6)";
+    g.fillRect(dx + dw * .1, floorY - H * .1, dw * .8, H * .016);
+    g.fillRect(dx + dw * .14, floorY - H * .084, dw * .3, H * .084);
+    g.fillRect(dx + dw * .56, floorY - H * .084, dw * .3, H * .084);
+    g.fillRect(dx + dw * .12, dy + H * .035, dw * .3, H * .065);
+    g.fillRect(dx + dw * .58, dy + H * .035, dw * .3, H * .065);
+    const spill = g.createLinearGradient(dx + dw / 2, floorY, dx + dw / 2, floorY + H * .16);
+    spill.addColorStop(0, "rgba(255,200,110,.36)");
+    spill.addColorStop(1, "rgba(255,200,110,0)");
+    g.fillStyle = spill;
+    g.beginPath();
+    g.moveTo(dx + dw * .1, floorY); g.lineTo(dx + dw * .9, floorY);
+    g.lineTo(dx + dw * 1.35, floorY + H * .175); g.lineTo(dx - dw * .35, floorY + H * .175);
+    g.closePath(); g.fill();
+    g.strokeStyle = "rgba(255,224,160,.35)";
+    g.lineWidth = Math.max(1.5, W * .004);
+    rr(g, dx, dy, dw, floorY - dy, W * .01); g.stroke();
+    // 壁炉
+    const x0 = W * .70, x1 = W * 1.04, top = H * .315;
+    const brick = g.createLinearGradient(0, top, 0, floorY);
+    brick.addColorStop(0, "#7e3c35");
+    brick.addColorStop(1, "#56241f");
+    g.fillStyle = brick;
+    rr(g, x0 + W * .02, top, x1 - x0, floorY - top, W * .015); g.fill();
+    g.strokeStyle = "rgba(40,12,10,.35)";
+    g.lineWidth = Math.max(1, W * .0028);
+    const rows = 6, bh = (floorY - top) / rows;
+    for (let r = 1; r < rows; r++) {
+      const y = top + r * bh;
+      g.beginPath(); g.moveTo(x0 + W * .02, y); g.lineTo(x1, y); g.stroke();
+    }
+    for (let r = 0; r < rows; r++) {
+      const y = top + r * bh;
+      for (let c = 1; c < 4; c++) {
+        const bx = x0 + W * .02 + (x1 - x0 - W * .02) * ((c + (r % 2) * .5) / 4);
+        g.beginPath(); g.moveTo(bx, y + 2); g.lineTo(bx, y + bh - 1); g.stroke();
+      }
+    }
+    const fx = (x0 + x1) / 2 + W * .005, fw = W * .19, fb = floorY - 2, ft = H * .43;
+    g.fillStyle = "#20100e";
+    g.beginPath();
+    g.moveTo(fx - fw / 2, fb); g.lineTo(fx - fw / 2, ft + fw * .3);
+    g.quadraticCurveTo(fx, ft - fw * .12, fx + fw / 2, ft + fw * .3);
+    g.lineTo(fx + fw / 2, fb); g.closePath(); g.fill();
+    const fireG = g.createLinearGradient(0, fb - H * .11, 0, fb);
+    fireG.addColorStop(0, "rgba(255,120,40,0)");
+    fireG.addColorStop(.6, "rgba(255,130,50,.85)");
+    fireG.addColorStop(1, "#ffd27a");
+    g.fillStyle = fireG;
+    g.beginPath(); g.ellipse(fx, fb - H * .02, fw * .3, H * .065, 0, 0, TAU); g.fill();
+    for (let i = 0; i < 4; i++) {
+      const t = now * 6 + i * 1.7;
+      const flameH = H * (.045 + .018 * Math.sin(t) + i * .006);
+      const flx = fx - fw * .24 + i * fw * .16;
+      const fgr = g.createLinearGradient(0, fb - flameH, 0, fb);
+      fgr.addColorStop(0, "rgba(255,230,130,.95)");
+      fgr.addColorStop(1, "rgba(255,120,40,.85)");
+      g.fillStyle = fgr;
+      g.beginPath();
+      g.moveTo(flx - W * .016, fb - H * .01);
+      g.quadraticCurveTo(flx - W * .02, fb - flameH * .55, flx + Math.sin(t * 1.2) * W * .008, fb - flameH);
+      g.quadraticCurveTo(flx + W * .022, fb - flameH * .5, flx + W * .016, fb - H * .01);
+      g.closePath(); g.fill();
+    }
+    g.strokeStyle = "#4a2a18";
+    g.lineWidth = W * .022;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(fx - fw * .26, fb - H * .012); g.lineTo(fx + fw * .22, fb - H * .026);
+    g.moveTo(fx - fw * .2, fb - H * .03); g.lineTo(fx + fw * .28, fb - H * .014);
+    g.stroke();
+    g.fillStyle = "#e3c48c";
+    rr(g, x0 - W * .015, top - H * .018, (x1 - x0) + W * .03, H * .03, W * .01); g.fill();
+    g.fillStyle = "rgba(90,50,20,.35)";
+    g.fillRect(x0 - W * .015, top + H * .009, (x1 - x0) + W * .03, H * .006);
+    [[.76, "#e5484d"], [.85, "#2f9a6b"], [.94, "#f2c14e"]].forEach(([fxr, c]) => {
+      const stx = W * fxr, sty = top + H * .004;
+      g.fillStyle = c;
+      rr(g, stx - W * .02, sty, W * .04, H * .055, W * .012); g.fill();
+      g.beginPath(); g.ellipse(stx + W * .014, sty + H * .052, W * .02, H * .016, .3, 0, TAU); g.fill();
+      g.fillStyle = "#fff7ee";
+      rr(g, stx - W * .024, sty - H * .008, W * .048, H * .018, W * .008); g.fill();
+    });
+    sleuthStringLights(g, x0, top - H * .004, Math.min(W - 4, x1 - W * .02), top - H * .004, H * .014, 7, now);
+    // 小茶几 + 空牛奶杯 + 饼干屑
+    const cx = W * .265, baseY = floorY + H * .04, topY = baseY - H * .08;
+    g.fillStyle = "#5b361c";
+    g.fillRect(cx - W * .012, topY, W * .024, baseY - topY - 2);
+    g.beginPath(); g.ellipse(cx, baseY, W * .05, H * .012, 0, 0, TAU); g.fill();
+    g.fillStyle = "#4d2e18";
+    g.beginPath(); g.ellipse(cx, topY + 4, W * .084, H * .02, 0, 0, TAU); g.fill();
+    g.fillStyle = "#9a6236";
+    g.beginPath(); g.ellipse(cx, topY, W * .084, H * .02, 0, 0, TAU); g.fill();
+    g.fillStyle = "rgba(255,230,190,.18)";
+    g.beginPath(); g.ellipse(cx - W * .02, topY - 2, W * .04, H * .008, 0, 0, TAU); g.fill();
+    const py = topY - H * .008;
+    g.fillStyle = "#f5efe2";
+    g.beginPath(); g.ellipse(cx - W * .022, py, W * .048, H * .012, 0, 0, TAU); g.fill();
+    g.strokeStyle = "#d9c9a8";
+    g.lineWidth = Math.max(1, W * .004);
+    g.beginPath(); g.ellipse(cx - W * .022, py, W * .036, H * .008, 0, 0, TAU); g.stroke();
+    for (let i = 0; i < 9; i++) {
+      const a = hash(i * 3 + 5) * TAU, rr2 = hash(i * 7 + 2);
+      g.fillStyle = i % 2 ? "#d9a35c" : "#b97c3a";
+      g.beginPath(); g.arc(cx - W * .022 + Math.cos(a) * W * .03 * rr2, py - 1 + Math.sin(a) * H * .006 * rr2, W * .0055 + hash(i + 9) * W * .003, 0, TAU); g.fill();
+    }
+    g.save();
+    g.translate(cx + W * .042, py - H * .002);
+    g.rotate(-.32);
+    g.fillStyle = "rgba(210,235,250,.55)";
+    rr(g, -W * .022, -H * .055, W * .044, H * .058, W * .008); g.fill();
+    g.strokeStyle = "rgba(255,255,255,.78)";
+    g.lineWidth = Math.max(1.2, W * .004);
+    rr(g, -W * .022, -H * .055, W * .044, H * .058, W * .008); g.stroke();
+    g.fillStyle = "rgba(255,255,255,.5)";
+    rr(g, -W * .015, -H * .048, W * .008, H * .04, W * .004); g.fill();
+    g.restore();
+    g.fillStyle = "#fffdf5";
+    g.beginPath(); g.ellipse(cx + W * .058, py + H * .006, W * .011, H * .003, 0, 0, TAU); g.fill();
+    // 煤灰脚印：厨房门洞 → 地毯
+    [[.552, .648, -.25], [.588, .657, -.12], [.622, .663, .05], [.656, .667, .18], [.69, .668, .3]].forEach(([fx2, fy2, a]) => {
+      sleuthBootPrint(g, W * fx2, H * fy2, W * .032, a, "rgba(20,22,32,.72)");
+    });
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = "rgba(18,20,28,.5)";
+      g.beginPath(); g.arc(W * (.545 + hash(i * 5 + 2) * .16), H * (.645 + hash(i * 7 + 4) * .03), W * .0045, 0, TAU); g.fill();
+    }
+    // 壁炉暖光
+    const warm = g.createRadialGradient(W * .87, H * .46, 0, W * .87, H * .46, W * .5);
+    warm.addColorStop(0, "rgba(255,160,80,.24)");
+    warm.addColorStop(1, "rgba(255,160,80,0)");
+    g.fillStyle = warm;
+    g.fillRect(0, 0, W, H);
+    drawSleuthDetective(g, now, W * .105, H * .705, friendSizeS(), { tilt: .02 });
+    sleuthVignette(g, W, H);
+  }
+
+  // —— 第 2 站：家里 · 厨房 ——
+  function drawSleuthKitchen(g, W, H, now) {
+    const floorY = H * .635;
+    const wall = g.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, "#123f38");
+    wall.addColorStop(1, "#0a2b25");
+    g.fillStyle = wall;
+    g.fillRect(0, 0, W, floorY + 2);
+    g.strokeStyle = "rgba(210,240,225,.07)";
+    g.lineWidth = 1.5;
+    const tx = Math.max(30, W * .07);
+    for (let x = 0; x < W; x += tx) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, floorY); g.stroke(); }
+    for (let y = H * .08; y < floorY; y += tx) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    // 棋盘格地砖
+    const fl = g.createLinearGradient(0, floorY, 0, H);
+    fl.addColorStop(0, "#3a3340");
+    fl.addColorStop(1, "#1c1824");
+    g.fillStyle = fl;
+    g.fillRect(0, floorY, W, H - floorY);
+    for (let r = 0; r < 4; r++) {
+      for (let c = -1; c < 7; c++) {
+        if ((r + c) % 2) continue;
+        const y0 = floorY + (H - floorY) * (r * .16 + .03), y1 = floorY + (H - floorY) * ((r + 1) * .18 + .03);
+        g.fillStyle = "rgba(255,255,255,.05)";
+        g.beginPath();
+        g.moveTo((c + .5) * W / 6 - W * .04, y0); g.lineTo((c + 1.5) * W / 6 - W * .04, y0);
+        g.lineTo((c + 1.5) * W / 6 + W * .03, y1); g.lineTo((c + .5) * W / 6 + W * .03, y1);
+        g.closePath(); g.fill();
+      }
+    }
+    g.fillStyle = "#071d19";
+    g.fillRect(0, floorY - 4, W, 6);
+    // 吊柜
+    const ux0 = W * .21, ux1 = W * .68, uy0 = H * .095, uy1 = H * .245;
+    g.fillStyle = "#1f5a4b";
+    rr(g, ux0, uy0, ux1 - ux0, uy1 - uy0, W * .012); g.fill();
+    g.strokeStyle = "rgba(255,255,255,.08)";
+    g.lineWidth = 2;
+    rr(g, ux0, uy0, ux1 - ux0, uy1 - uy0, W * .012); g.stroke();
+    const doors = 4, dw = (ux1 - ux0) / doors;
+    for (let i = 0; i < doors; i++) {
+      const dx = ux0 + i * dw + dw * .08, dy = uy0 + (uy1 - uy0) * .1, dwd = dw * .84, dhd = (uy1 - uy0) * .8;
+      g.fillStyle = "#2c725f";
+      rr(g, dx, dy, dwd, dhd, W * .008); g.fill();
+      g.strokeStyle = "rgba(8,30,25,.4)";
+      g.lineWidth = 1.5;
+      rr(g, dx, dy, dwd, dhd, W * .008); g.stroke();
+      g.fillStyle = "#ffd98a";
+      g.beginPath(); g.arc(dx + dwd * .82, dy + dhd * .62, Math.max(2.2, W * .007), 0, TAU); g.fill();
+    }
+    sleuthStringLights(g, ux0, uy0 - H * .012, ux1, uy0 - H * .012, H * .012, 8, now);
+    // 台面 + 下柜
+    g.fillStyle = "rgba(255,255,255,.05)";
+    g.fillRect(W * .20, uy1 + H * .02, W * .5, H * .18);
+    const cy = H * .448;
+    const cg = g.createLinearGradient(0, cy, 0, cy + H * .03);
+    cg.addColorStop(0, "#f2e6cc");
+    cg.addColorStop(1, "#c9b48f");
+    g.fillStyle = cg;
+    rr(g, W * .19, cy, W * .5, H * .03, W * .008); g.fill();
+    g.fillStyle = "#18493d";
+    g.fillRect(W * .20, cy + H * .03, W * .48, floorY - cy - H * .03);
+    for (let i = 0; i < 4; i++) {
+      const dx = W * .20 + (i + .06) * (W * .48 / 4), dwd = (W * .48 / 4) * .88, dy = cy + H * .045, dhd = floorY - cy - H * .075;
+      g.fillStyle = "#22604f";
+      rr(g, dx, dy, dwd, dhd, W * .008); g.fill();
+      g.fillStyle = "#ffd98a";
+      g.beginPath(); g.arc(dx + dwd * .5, dy + dhd * .16, Math.max(2.2, W * .007), 0, TAU); g.fill();
+    }
+    g.fillStyle = "rgba(0,0,0,.25)";
+    g.fillRect(W * .19, cy + H * .032, W * .5, H * .008);
+    // 打开的冰箱
+    const fx0 = W * .025, fx1 = W * .175, fy0 = H * .215, fy1 = floorY + H * .01;
+    const fglow = g.createRadialGradient(fx1, (fy0 + fy1) / 2, 4, fx1, (fy0 + fy1) / 2, W * .28);
+    fglow.addColorStop(0, "rgba(255,236,170,.42)");
+    fglow.addColorStop(1, "rgba(255,236,170,0)");
+    g.fillStyle = fglow;
+    g.fillRect(0, 0, W * .55, H);
+    g.fillStyle = "#dfe9ee";
+    rr(g, fx0, fy0, fx1 - fx0, fy1 - fy0, W * .02); g.fill();
+    g.strokeStyle = "rgba(60,80,100,.5)";
+    g.lineWidth = 2;
+    rr(g, fx0, fy0, fx1 - fx0, fy1 - fy0, W * .02); g.stroke();
+    g.fillStyle = "#ffe9a8";
+    rr(g, fx0 + W * .014, fy0 + H * .03, (fx1 - fx0) - W * .028, (fy1 - fy0) - H * .05, W * .014); g.fill();
+    g.fillStyle = "rgba(120,80,30,.35)";
+    for (let i = 1; i <= 3; i++) g.fillRect(fx0 + W * .014, fy0 + H * .03 + (i * (fy1 - fy0 - H * .05)) / 4, (fx1 - fx0) - W * .028, 3);
+    [[.3, "#e5484d"], [.56, "#2f9a6b"], [.42, "#ffd76a"]].forEach(([t, c]) => {
+      g.fillStyle = c;
+      rr(g, fx0 + (fx1 - fx0) * t - W * .012, fy0 + H * .075, W * .024, H * .045, W * .006); g.fill();
+    });
+    g.fillStyle = "#cfdbe2";
+    g.beginPath();
+    g.moveTo(fx1, fy0); g.lineTo(fx1 + W * .06, fy0 + H * .018);
+    g.lineTo(fx1 + W * .06, fy1 - H * .02); g.lineTo(fx1, fy1); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(50,70,90,.5)"; g.lineWidth = 2; g.stroke();
+    g.fillStyle = "#f2c14e";
+    rr(g, fx1 + W * .045, fy0 + H * .16, W * .008, H * .075, W * .004); g.fill();
+    // 台面上的饼干罐
+    const jarX = W * .36, jarY = cy;
+    const jar = g.createLinearGradient(jarX - W * .05, 0, jarX + W * .05, 0);
+    jar.addColorStop(0, "rgba(200,230,245,.68)");
+    jar.addColorStop(.5, "rgba(255,255,255,.38)");
+    jar.addColorStop(1, "rgba(170,210,235,.62)");
+    g.fillStyle = jar;
+    rr(g, jarX - W * .048, jarY - H * .085, W * .096, H * .085, W * .018); g.fill();
+    g.strokeStyle = "rgba(255,255,255,.78)";
+    g.lineWidth = Math.max(1.2, W * .004);
+    rr(g, jarX - W * .048, jarY - H * .085, W * .096, H * .085, W * .018); g.stroke();
+    g.fillStyle = "rgba(255,255,255,.4)";
+    rr(g, jarX - W * .034, jarY - H * .078, W * .012, H * .06, W * .006); g.fill();
+    g.fillStyle = "#fff3d6";
+    rr(g, jarX - W * .036, jarY - H * .058, W * .072, H * .03, W * .008); g.fill();
+    g.fillStyle = "#c8323e";
+    g.font = `700 ${Math.max(9, W * .023)}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("饼干", jarX, jarY - H * .043);
+    g.fillStyle = "#d9a35c";
+    [[-.02, .008], [.01, .006], [.024, .01]].forEach(([dx, dy]) => {
+      g.beginPath(); g.arc(jarX + W * dx, jarY - H * dy, W * .007, 0, TAU); g.fill();
+    });
+    g.fillStyle = "#d9433f";
+    rr(g, jarX + W * .058, jarY - H * .022, W * .042, H * .022, W * .006); g.fill();
+    g.fillStyle = "#ffe08a";
+    rr(g, jarX + W * .072, jarY - H * .022, W * .012, H * .022, W * .003); g.fill();
+    // 碎屑一路撒向后门
+    [[.405, .454], [.44, .456], [.46, .49], [.475, .535], [.50, .585], [.535, .622], [.575, .64], [.615, .646], [.655, .644], [.69, .65], [.725, .655], [.60, .655], [.635, .628]].forEach(([fx, fy], i) => {
+      g.fillStyle = i % 2 ? "#d9a35c" : "#b97c3a";
+      g.beginPath(); g.arc(W * fx + (hash(i * 5 + 1) - .5) * W * .012, H * fy, Math.max(1.8, W * (.005 + hash(i * 3) * .004)), 0, TAU); g.fill();
+    });
+    // 后门
+    const dx0 = W * .71, dx1 = W * .955, dy0 = H * .20, dy1 = floorY + 2;
+    g.fillStyle = "#e2cfa6";
+    rr(g, dx0 - W * .016, dy0 - H * .018, (dx1 - dx0) + W * .032, (dy1 - dy0) + H * .018, W * .012); g.fill();
+    const dgr = g.createLinearGradient(dx0, dy0, dx1, dy1);
+    dgr.addColorStop(0, "#236355");
+    dgr.addColorStop(1, "#143f35");
+    g.fillStyle = dgr;
+    rr(g, dx0, dy0, dx1 - dx0, dy1 - dy0, W * .008); g.fill();
+    const pw = (dx1 - dx0) * .62, ph = (dy1 - dy0) * .3, pxx = dx0 + (dx1 - dx0 - pw) / 2, pyy = dy0 + H * .035;
+    g.fillStyle = "#e2cfa6";
+    rr(g, pxx - 5, pyy - 5, pw + 10, ph + 10, W * .006); g.fill();
+    const psky = g.createLinearGradient(0, pyy, 0, pyy + ph);
+    psky.addColorStop(0, "#08193a");
+    psky.addColorStop(1, "#2b5488");
+    g.fillStyle = psky;
+    rr(g, pxx, pyy, pw, ph, W * .004); g.fill();
+    g.save();
+    rr(g, pxx, pyy, pw, ph, W * .004); g.clip();
+    g.fillStyle = "rgba(232,242,255,.92)";
+    g.beginPath(); g.arc(pxx + pw * .72, pyy + ph * .32, Math.min(pw, ph) * .14, 0, TAU); g.fill();
+    g.fillStyle = "#0c2547";
+    for (let i = 0; i < 3; i++) {
+      const bx = pxx + pw * (.2 + i * .28), bh2 = ph * (.32 + (i % 2) * .12);
+      g.beginPath(); g.moveTo(bx - pw * .1, pyy + ph * .86); g.lineTo(bx, pyy + ph * .86 - bh2); g.lineTo(bx + pw * .1, pyy + ph * .86); g.closePath(); g.fill();
+    }
+    g.fillStyle = "#dbe9ff";
+    g.beginPath();
+    g.moveTo(pxx, pyy + ph); g.lineTo(pxx, pyy + ph * .84);
+    g.quadraticCurveTo(pxx + pw * .5, pyy + ph * .74, pxx + pw, pyy + ph * .86);
+    g.lineTo(pxx + pw, pyy + ph); g.closePath(); g.fill();
+    g.fillStyle = "#ffffff";
+    for (let i = 0; i < 12; i++) {
+      g.globalAlpha = .5 + .4 * Math.sin(now * 2 + i);
+      g.beginPath(); g.arc(pxx + ((hash(i * 3 + 2) + now * .02) % 1) * pw, pyy + ((hash(i * 5 + 7) + now * .04) % 1) * ph, 1.6, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+    g.restore();
+    g.fillStyle = "#e2cfa6";
+    g.fillRect(pxx + pw / 2 - 2.5, pyy, 5, ph);
+    g.fillRect(pxx, pyy + ph / 2 - 2.5, pw, 5);
+    g.strokeStyle = "rgba(255,255,255,.12)";
+    g.lineWidth = 2;
+    rr(g, dx0 + (dx1 - dx0) * .14, pyy + ph + H * .045, (dx1 - dx0) * .72, (dy1 - (pyy + ph + H * .045)) * .62, W * .01); g.stroke();
+    // 门把 + 煤灰手印
+    const hx = dx0 + (dx1 - dx0) * .14, hy = dy0 + (dy1 - dy0) * .58;
+    g.fillStyle = "#f2c14e";
+    rr(g, hx - W * .012, hy - H * .012, W * .032, H * .022, W * .008); g.fill();
+    g.save();
+    g.fillStyle = "rgba(18,16,20,.82)";
+    g.strokeStyle = "rgba(18,16,20,.82)";
+    g.lineCap = "round";
+    const palmX = hx + W * .026, palmY = hy + H * .012;
+    g.beginPath(); g.ellipse(palmX, palmY, W * .015, H * .014, .25, 0, TAU); g.fill();
+    g.lineWidth = Math.max(3, W * .011);
+    const fingerEnds = [[-.02, -.052], [.004, -.062], [.03, -.058], [.05, -.042]];
+    fingerEnds.forEach(([dx, dy]) => {
+      g.beginPath(); g.moveTo(palmX + dx * W * .5, palmY + dy * H * .25); g.lineTo(palmX + dx * W, palmY + dy * H); g.stroke();
+    });
+    g.beginPath(); g.moveTo(palmX - W * .008, palmY + H * .004); g.lineTo(palmX - W * .028, palmY - H * .018); g.stroke();
+    g.fillStyle = "rgba(18,16,20,.4)";
+    g.beginPath(); g.arc(palmX + W * .046, palmY + H * .022, W * .006, 0, TAU); g.arc(palmX - W * .02, palmY + H * .032, W * .005, 0, TAU); g.fill();
+    g.restore();
+    // 门槛雪水 + 小脚印 + 白胡子
+    const thx = W * .80, thy = H * .664;
+    g.fillStyle = "rgba(170,215,250,.78)";
+    g.beginPath(); g.ellipse(thx - W * .01, thy + H * .012, W * .062, H * .021, 0, 0, TAU); g.fill();
+    g.fillStyle = "rgba(255,255,255,.55)";
+    g.beginPath(); g.ellipse(thx - W * .03, thy + H * .006, W * .02, H * .006, 0, 0, TAU); g.fill();
+    sleuthBootPrint(g, thx + W * .036, thy - H * .006, W * .022, -.5, "rgba(120,160,210,.55)");
+    ["#ffffff", "#f1ece2", "#ffffff"].forEach((c, i) => {
+      g.fillStyle = c;
+      g.beginPath(); g.arc(thx - W * .022 + i * W * .016, thy + H * .002 - (i % 2) * H * .006, W * .008, 0, TAU); g.fill();
+    });
+    g.fillStyle = "#8a3a34";
+    rr(g, thx - W * .085, thy + H * .046, W * .17, H * .026, W * .01); g.fill();
+    g.strokeStyle = "rgba(255,220,170,.3)";
+    g.lineWidth = 2;
+    rr(g, thx - W * .075, thy + H * .052, W * .15, H * .014, W * .006); g.stroke();
+    const lampG = g.createRadialGradient(W * .5, H * .04, 10, W * .5, H * .04, W * .7);
+    lampG.addColorStop(0, "rgba(255,220,150,.2)");
+    lampG.addColorStop(1, "rgba(255,220,150,0)");
+    g.fillStyle = lampG;
+    g.fillRect(0, 0, W, H);
+    drawSleuthDetective(g, now, W * .56, H * .712, friendSizeS(), { tilt: -.02 });
+    sleuthVignette(g, W, H);
+  }
+
+  // —— 第 3 站：后院 · 雪地 ——
+  function drawSleuthYard(g, W, H, now) {
+    const hz = H * .43;
+    const S = Math.min(W, H);
+    sleuthNightBase(g, W, H, hz, now, {
+      moonX: .22, moonY: .2, moonR: .05, aurora: .35, farCol: "#0f2a4e", seed: 19,
+      groundFar: "#a6c3e3", groundNear: "#cfe1f6", groundDeep: "#e3eefb",
+    });
+    // 雪坡起伏
+    g.fillStyle = "rgba(255,255,255,.5)";
+    g.beginPath(); g.ellipse(W * .52, H * .5, W * .42, H * .03, 0, 0, TAU); g.fill();
+    g.fillStyle = "rgba(120,155,215,.18)";
+    g.beginPath(); g.ellipse(W * .55, H * .525, W * .3, H * .016, 0, 0, TAU); g.fill();
+    // 院门外的小路 + 远处街灯
+    const gateX = W * .60, gateW = W * .12;
+    g.fillStyle = "rgba(150,185,225,.55)";
+    g.beginPath();
+    g.moveTo(gateX, H * .64); g.lineTo(gateX + gateW, H * .64);
+    g.quadraticCurveTo(W * .72, H * .52, W * .69, hz + H * .01);
+    g.lineTo(W * .67, hz + H * .01);
+    g.quadraticCurveTo(W * .68, H * .52, gateX + gateW * .3, H * .64);
+    g.closePath(); g.fill();
+    g.fillStyle = "rgba(255,214,130,.24)";
+    g.beginPath(); g.arc(W * .68, hz + H * .035, W * .05, 0, TAU); g.fill();
+    g.fillStyle = "#ffe1a0";
+    g.beginPath(); g.arc(W * .68, hz + H * .035, W * .008, 0, TAU); g.fill();
+    // 房子（左侧）
+    const hx = -W * .02, hw = W * .3, hy = H * .19, hb = H * .635;
+    const hg = g.createLinearGradient(0, hy, 0, hb);
+    hg.addColorStop(0, "#8a5238");
+    hg.addColorStop(1, "#5d3424");
+    g.fillStyle = hg;
+    rr(g, hx, hy, hw, hb - hy, W * .012); g.fill();
+    g.strokeStyle = "rgba(40,18,10,.28)";
+    g.lineWidth = 2;
+    for (let i = 1; i < 6; i++) {
+      const y = hy + (hb - hy) * i / 6;
+      g.beginPath(); g.moveTo(hx, y); g.lineTo(hx + hw, y); g.stroke();
+    }
+    g.fillStyle = "#f7fbff";
+    g.beginPath();
+    g.moveTo(hx - W * .02, hy + 2);
+    g.quadraticCurveTo(hx + hw * .5, hy - H * .055, hx + hw + W * .02, hy + 2);
+    g.quadraticCurveTo(hx + hw * .5, hy + H * .012, hx - W * .02, hy + 2);
+    g.closePath(); g.fill();
+    // 暖窗
+    const winX = W * .05, winY = H * .305, winW = W * .08, winH = H * .125;
+    g.fillStyle = "#d9c193";
+    rr(g, winX - 5, winY - 5, winW + 10, winH + 10, 6); g.fill();
+    const wgl = g.createRadialGradient(winX + winW / 2, winY + winH / 2, 2, winX + winW / 2, winY + winH / 2, W * .12);
+    wgl.addColorStop(0, "rgba(255,214,130,.5)");
+    wgl.addColorStop(1, "rgba(255,214,130,0)");
+    g.fillStyle = wgl;
+    g.beginPath(); g.arc(winX + winW / 2, winY + winH / 2, W * .12, 0, TAU); g.fill();
+    g.fillStyle = "#ffd98a";
+    rr(g, winX, winY, winW, winH, 3); g.fill();
+    g.fillStyle = "#d9c193";
+    g.fillRect(winX + winW / 2 - 2, winY, 4, winH);
+    g.fillRect(winX, winY + winH / 2 - 2, winW, 4);
+    g.fillStyle = "rgba(120,60,20,.35)";
+    g.fillRect(winX + 2, winY + winH * .62, winW - 4, 3);
+    // 后门（开着，暖光）
+    const doorX = W * .16, doorW = W * .088, doorY = H * .30, doorB = hb;
+    g.fillStyle = "#d9c193";
+    rr(g, doorX - 6, doorY - 8, doorW + 12, doorB - doorY + 8, 6); g.fill();
+    const dg = g.createLinearGradient(0, doorY, 0, doorB);
+    dg.addColorStop(0, "#ffe19a");
+    dg.addColorStop(1, "#f29b45");
+    g.fillStyle = dg;
+    g.fillRect(doorX, doorY, doorW, doorB - doorY);
+    g.fillStyle = "rgba(90,40,14,.55)";
+    g.fillRect(doorX + doorW * .15, doorB - H * .052, doorW * .7, H * .012);
+    g.fillRect(doorX + doorW * .2, doorB - H * .04, doorW * .12, H * .04);
+    g.fillRect(doorX + doorW * .6, doorB - H * .04, doorW * .12, H * .04);
+    g.fillStyle = "#6d3d29";
+    g.beginPath();
+    g.moveTo(doorX + doorW, doorY); g.lineTo(doorX + doorW + W * .03, doorY + H * .014);
+    g.lineTo(doorX + doorW + W * .03, doorB - H * .008); g.lineTo(doorX + doorW, doorB);
+    g.closePath(); g.fill();
+    const spill = g.createLinearGradient(doorX + doorW / 2, doorB, doorX + doorW / 2, doorB + H * .13);
+    spill.addColorStop(0, "rgba(255,200,115,.44)");
+    spill.addColorStop(1, "rgba(255,200,115,0)");
+    g.fillStyle = spill;
+    g.beginPath();
+    g.moveTo(doorX, doorB); g.lineTo(doorX + doorW, doorB);
+    g.lineTo(doorX + doorW + W * .13, doorB + H * .15); g.lineTo(doorX - W * .08, doorB + H * .15);
+    g.closePath(); g.fill();
+    sleuthStringLights(g, W * .018, H * .225, W * .285, H * .24, H * .026, 6, now);
+    // 栅栏（中间留出敞开的院门）
+    const fenceY = H * .47, fenceB = H * .56;
+    [[.30, .56], [.70, .84]].forEach(([a, b]) => {
+      g.fillStyle = "#6a4a30";
+      g.fillRect(W * a, fenceY + H * .035, W * (b - a), H * .022);
+      g.fillStyle = "#7d5a3c";
+      g.fillRect(W * a, fenceY + H * .075, W * (b - a), H * .022);
+      g.fillStyle = "rgba(247,251,255,.92)";
+      g.beginPath(); g.ellipse(W * (a + b) / 2, fenceY + H * .032, W * (b - a) * .5, H * .01, 0, 0, TAU); g.fill();
+    });
+    for (let i = 0; i < 14; i++) {
+      const x = W * (.30 + i * .04);
+      if (x > W * .555 && x < W * .70) continue;
+      g.fillStyle = i % 2 ? "#6a4a30" : "#74523a";
+      g.beginPath();
+      g.moveTo(x, fenceB); g.lineTo(x, fenceY + H * .02); g.lineTo(x + W * .017, fenceY + H * .006);
+      g.lineTo(x + W * .034, fenceY + H * .02); g.lineTo(x + W * .034, fenceB);
+      g.closePath(); g.fill();
+      g.fillStyle = "#f7fbff";
+      g.beginPath(); g.ellipse(x + W * .017, fenceY + H * .01, W * .02, H * .009, 0, 0, TAU); g.fill();
+    }
+    [[.56, 1], [.705, -1]].forEach(([fx, dir]) => {
+      const px = W * fx;
+      g.fillStyle = "#5a3d28";
+      g.fillRect(px - W * .012, fenceY - H * .015, W * .024, fenceB - fenceY + H * .02);
+      g.fillStyle = "#f7fbff";
+      g.beginPath(); g.ellipse(px, fenceY - H * .016, W * .02, H * .012, 0, 0, TAU); g.fill();
+      g.fillStyle = "#6a4a30";
+      g.beginPath();
+      g.moveTo(px + dir * W * .012, fenceY + H * .02); g.lineTo(px + dir * W * .075, fenceY + H * .045);
+      g.lineTo(px + dir * W * .075, fenceB - H * .01); g.lineTo(px + dir * W * .012, fenceB);
+      g.closePath(); g.fill();
+      g.strokeStyle = "rgba(255,230,190,.25)"; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(px + dir * W * .028, fenceY + H * .042); g.lineTo(px + dir * W * .065, fenceY + H * .056); g.stroke();
+    });
+    // 雪人
+    drawSleuthSnowman(g, W * .952, H * .648, S * .145, now);
+    // 大靴印：后门 → 院门
+    [[.255, .648, -.05], [.31, .66, -.1], [.365, .652, -.14], [.42, .638, -.2], [.475, .622, -.24], [.53, .608, -.18], [.585, .598, -.08]].forEach(([fx, fy, a]) => {
+      g.fillStyle = "rgba(255,255,255,.32)";
+      g.beginPath(); g.ellipse(W * fx - W * .006, H * fy + H * .012, S * .045, H * .008, a, 0, TAU); g.fill();
+      sleuthBootPrint(g, W * fx, H * fy, S * .044, a, "rgba(44,58,92,.66)");
+    });
+    // 半埋的礼物包装纸
+    const gx = W * .295, gy = H * .616;
+    g.fillStyle = "#f3f9ff";
+    g.beginPath(); g.ellipse(gx - W * .01, gy + H * .02, W * .058, H * .024, .1, 0, TAU); g.fill();
+    g.save();
+    g.translate(gx, gy);
+    g.rotate(.3);
+    g.fillStyle = "#e5484d";
+    rr(g, -W * .04, -H * .022, W * .08, H * .042, W * .006); g.fill();
+    g.fillStyle = "#ffe08a";
+    g.fillRect(-W * .009, -H * .022, W * .018, H * .042);
+    g.fillRect(-W * .04, -H * .005, W * .08, H * .009);
+    g.strokeStyle = "rgba(255,255,255,.85)";
+    g.lineWidth = Math.max(2, W * .006);
+    rr(g, -W * .04, -H * .022, W * .08, H * .042, W * .006); g.stroke();
+    g.restore();
+    g.fillStyle = "#f3f9ff";
+    g.beginPath(); g.ellipse(gx - W * .004, gy + H * .019, W * .046, H * .017, .1, 0, TAU); g.fill();
+    g.fillStyle = "rgba(120,155,215,.22)";
+    g.beginPath(); g.ellipse(gx + W * .006, gy + H * .024, W * .034, H * .009, .1, 0, TAU); g.fill();
+    // 篱笆柱上的白绒毛
+    const fxp = W * .73, fyp = H * .452;
+    g.fillStyle = "rgba(255,255,255,.92)";
+    g.beginPath(); g.ellipse(fxp, fyp + H * .008, W * .032, H * .009, 0, 0, TAU); g.fill();
+    ["#ffffff", "#f0ebe2", "#e5484d", "#ffffff"].forEach((c, i) => {
+      g.fillStyle = c;
+      g.beginPath(); g.arc(fxp + (i - 1.5) * W * .012, fyp - (i % 2) * H * .009, S * .014, 0, TAU); g.fill();
+    });
+    drawSleuthDetective(g, now, W * .755, H * .712, friendSizeS(), { tilt: .02 });
+    sleuthVignette(g, W, H);
+  }
+
+  // —— 第 4 站：雪夜街道 ——
+  function drawCandyShop(g, cx, baseY, u, now) {
+    g.save();
+    g.translate(cx, baseY);
+    g.scale(u, u);
+    g.fillStyle = "#8c3b4a";
+    rr(g, -.55, -.95, 1.1, .95, .06); g.fill();
+    g.fillStyle = "#a84a5c";
+    rr(g, -.55, -.95, 1.1, .2, .06); g.fill();
+    g.fillStyle = "#f7fbff";
+    g.beginPath();
+    g.moveTo(-.66, -.9);
+    g.quadraticCurveTo(0, -1.3, .66, -.9);
+    g.quadraticCurveTo(0, -.82, -.66, -.9);
+    g.closePath(); g.fill();
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = i % 2 ? "#fff3dc" : "#d9433f";
+      g.beginPath();
+      g.moveTo(-.5 + i * .166, -.66); g.lineTo(-.5 + (i + 1) * .166, -.66);
+      g.lineTo(-.56 + (i + 1) * .18, -.5); g.lineTo(-.56 + i * .18, -.5);
+      g.closePath(); g.fill();
+    }
+    g.fillStyle = "#ffd98a";
+    rr(g, -.38, -.46, .38, .32, .05); g.fill();
+    g.fillStyle = "rgba(90,40,20,.55)";
+    rr(g, -.34, -.2, .3, .055, .02); g.fill();
+    g.fillStyle = "#ffe08a";
+    rr(g, .08, -.44, .34, .2, .04); g.fill();
+    g.fillStyle = "#7a2a22";
+    // 注意：这里处于 g.scale(u,u) 的局部坐标系里，字号必须换算成局部单位，否则会被放大 u 倍
+    const labelPx = clamp(u * .17, 11, 22);
+    g.font = `700 ${(labelPx / u).toFixed(4)}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("糖果", .25, -.335);
+    g.fillStyle = "#5b2733";
+    rr(g, .1, -.13, .22, .13, .03); g.fill();
+    g.fillStyle = "#ffd76a";
+    g.beginPath(); g.arc(.28, -.065, .016, 0, TAU); g.fill();
+    const gl = g.createRadialGradient(0, -.4, .05, 0, -.4, 1.0);
+    gl.addColorStop(0, "rgba(255,214,130,.26)");
+    gl.addColorStop(1, "rgba(255,214,130,0)");
+    g.fillStyle = gl;
+    g.beginPath(); g.arc(0, -.4, 1.0, 0, TAU); g.fill();
+    g.restore();
+  }
+
+  function drawParkGate(g, W, H, now, glow) {
+    const S = Math.min(W, H);
+    const gx0 = W * .835, gx1 = W * .995, top = H * .405, base = H * .635;
+    // 牌坊后的松树
+    sleuthMiniPine(g, W * .895, base + 2, S * .3, { snow: true, lit: false, glow: false });
+    sleuthMiniPine(g, W * .962, base + 4, S * .24, { snow: true, lit: false, glow: true });
+    // 门内的暖光
+    const gg = g.createRadialGradient((gx0 + gx1) / 2, base - H * .07, 4, (gx0 + gx1) / 2, base - H * .07, W * .12);
+    gg.addColorStop(0, "rgba(255,220,140,.4)");
+    gg.addColorStop(1, "rgba(255,220,140,0)");
+    g.fillStyle = gg;
+    g.beginPath(); g.arc((gx0 + gx1) / 2, base - H * .07, W * .12, 0, TAU); g.fill();
+    // 石柱
+    [[gx0, W * .042], [gx1 - W * .042, W * .042]].forEach(([px, pw]) => {
+      const pg = g.createLinearGradient(px, 0, px + pw, 0);
+      pg.addColorStop(0, "#7b8ba6");
+      pg.addColorStop(1, "#4a5b7c");
+      g.fillStyle = pg;
+      rr(g, px, top + H * .035, pw, base - top - H * .035, W * .01); g.fill();
+      g.strokeStyle = "rgba(20,30,55,.45)";
+      g.lineWidth = 2;
+      rr(g, px, top + H * .035, pw, base - top - H * .035, W * .01); g.stroke();
+      g.fillStyle = "#f7fbff";
+      rr(g, px - W * .008, top + H * .018, pw + W * .016, H * .03, W * .012); g.fill();
+      g.fillStyle = "rgba(170,200,235,.55)";
+      rr(g, px + pw * .12, top + H * .014, pw * .3, H * .01, W * .006); g.fill();
+    });
+    // 横匾
+    const bw = gx1 - gx0 - W * .01;
+    g.fillStyle = "#7a4a2a";
+    rr(g, gx0 - W * .004, top + H * .04, bw + W * .008, H * .07, W * .012); g.fill();
+    g.strokeStyle = "#e2b96a"; g.lineWidth = Math.max(2, W * .004);
+    rr(g, gx0 + W * .004, top + H * .047, bw - W * .008, H * .056, W * .01); g.stroke();
+    g.fillStyle = "#ffe9b5";
+    g.font = `700 ${clamp(bw * .2, 10, 26)}px "Noto Serif SC", "Songti SC", "SimSun", serif`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("松林公园", (gx0 + gx1) / 2, top + H * .076);
+    // 积雪
+    g.fillStyle = "#f7fbff";
+    g.beginPath(); g.ellipse((gx0 + gx1) / 2, top + H * .038, bw * .46, H * .014, 0, 0, TAU); g.fill();
+    if (glow) {
+      const gl = g.createRadialGradient((gx0 + gx1) / 2, top + H * .07, 4, (gx0 + gx1) / 2, top + H * .07, W * .16);
+      gl.addColorStop(0, "rgba(255,220,140,.22)");
+      gl.addColorStop(1, "rgba(255,220,140,0)");
+      g.fillStyle = gl;
+      g.beginPath(); g.arc((gx0 + gx1) / 2, top + H * .07, W * .16, 0, TAU); g.fill();
+    }
+  }
+
+  function drawSleuthStreet(g, W, H, now) {
+    const hz = H * .43;
+    const S = Math.min(W, H);
+    sleuthNightBase(g, W, H, hz, now, {
+      moonX: .77, moonY: .19, moonR: .048, aurora: .25, farCol: "#10294c", town: true, seed: 41,
+      groundFar: "#a3c1e2", groundNear: "#ccdff5", groundDeep: "#e4eefb",
+    });
+    const hsU = Math.min(H * .17, W * .38);
+    // 糖果铺和两侧木屋
+    drawCandyShop(g, W * .33, H * .598, hsU * .92, now);
+    g.save(); g.translate(W * .055, H * .59); g.scale(hsU, hsU); scHouse(g, { h3: .12 }, "town", { lamp: 1 }); g.restore();
+    g.save(); g.translate(W * .745, H * .61); g.scale(hsU * .8, hsU * .8); scHouse(g, { h3: .5 }, "town", { lamp: 1 }); g.restore();
+    // 雪堤
+    g.fillStyle = "rgba(246,251,255,.9)";
+    g.beginPath(); g.ellipse(W * .45, H * .612, W * .34, H * .026, 0, 0, TAU); g.fill();
+    g.fillStyle = "rgba(120,155,215,.2)";
+    g.beginPath(); g.ellipse(W * .47, H * .622, W * .26, H * .014, 0, 0, TAU); g.fill();
+    // 公园牌坊
+    drawParkGate(g, W, H, now, true);
+    // 路灯
+    const u = Math.min(H * .2, W * .36);
+    const base = H * .68, lampX = W * .17;
+    const lg = g.createRadialGradient(lampX + u * .3, base - u * 1.62, 2, lampX + u * .3, base - u * 1.62, u * .95);
+    lg.addColorStop(0, "rgba(255,220,140,.5)");
+    lg.addColorStop(1, "rgba(255,220,140,0)");
+    g.fillStyle = lg;
+    g.beginPath(); g.arc(lampX + u * .3, base - u * 1.62, u * .95, 0, TAU); g.fill();
+    g.save(); g.translate(lampX, base); g.scale(u, u); scLamp(g, { glow: 1, snow: true }); g.restore();
+    // 红手套挂在灯臂上
+    const mx = lampX + u * .3, my = base - u * 1.70;
+    g.save();
+    g.translate(mx + u * .04, my + u * .06);
+    g.rotate(.22);
+    g.fillStyle = "#e5484d";
+    rr(g, -u * .03, 0, u * .06, u * .088, u * .022); g.fill();
+    g.beginPath(); g.ellipse(-u * .03, u * .036, u * .022, u * .034, -.5, 0, TAU); g.fill();
+    g.fillStyle = "#fff7ee";
+    rr(g, -u * .035, -u * .012, u * .07, u * .024, u * .01); g.fill();
+    g.restore();
+    ["#ffffff", "#f0ebe2"].forEach((c, i) => {
+      g.fillStyle = c;
+      g.beginPath(); g.arc(mx + u * .08 + i * u * .014, my + u * .085 - i * u * .006, u * .013, 0, TAU); g.fill();
+    });
+    // 远处小路灯
+    g.save(); g.translate(W * .62, H * .615); g.scale(u * .58, u * .58); scLamp(g, { glow: 1, snow: true }); g.restore();
+    // 雪橇滑痕
+    const trackPath = off => {
+      g.beginPath();
+      g.moveTo(W * .22, H * (.705 + off));
+      g.bezierCurveTo(W * .36, H * (.705 + off), W * .44, H * (.668 + off), W * .56, H * (.668 + off));
+      g.bezierCurveTo(W * .66, H * (.668 + off), W * .74, H * (.642 + off), W * .835, H * (.598 + off));
+    };
+    [0, .022].forEach(off => {
+      g.strokeStyle = "rgba(104,136,188,.55)";
+      g.lineWidth = Math.max(4, S * .014);
+      g.lineCap = "round";
+      trackPath(off); g.stroke();
+      g.strokeStyle = "rgba(255,255,255,.85)";
+      g.lineWidth = Math.max(1.6, S * .005);
+      trackPath(off + .006); g.stroke();
+    });
+    [[.27, .708, .1], [.315, .712, .05], [.36, .708, 0], [.405, .696, -.05], [.45, .684, -.12], [.495, .676, -.16], [.54, .672, -.2]].forEach(([fx, fy, a]) => {
+      sleuthBootPrint(g, W * fx, H * fy, S * .036, a, "rgba(44,58,92,.6)");
+    });
+    // 雪里的驯鹿铃铛
+    drawSleuthBell(g, W * .655, H * .692, S * .085, now);
+    drawSleuthDetective(g, now, W * .10, H * .712, friendSizeS(), { tilt: .02 });
+    sleuthVignette(g, W, H);
+  }
+
+  // —— 第 5 站：松林公园 · 大树后（找到圣诞老人） ——
+  function drawSleuthPeek(g, L, now) {
+    // 树后露出的一角：红帽尖 + 白绒球 + 礼物袋一角
+    const x = L.peekX, y = L.peekY, u = L.u;
+    g.save();
+    g.translate(x, y + Math.sin(now * 2.6) * u * .012);
+    // 礼物袋角
+    g.fillStyle = "#9c612c";
+    g.beginPath();
+    g.moveTo(-u * .1, u * .42); g.quadraticCurveTo(u * .1, u * .1, u * .34, u * .26);
+    g.quadraticCurveTo(u * .36, u * .46, u * .12, u * .5); g.closePath(); g.fill();
+    g.fillStyle = "#c98d50";
+    g.beginPath(); g.ellipse(u * .08, u * .34, u * .16, u * .1, -.4, 0, TAU); g.fill();
+    // 红帽尖
+    g.fillStyle = "#e5484d";
+    g.beginPath();
+    g.moveTo(-u * .1, -.12 * u); g.quadraticCurveTo(u * .16, -.42 * u, u * .48, -.28 * u);
+    g.quadraticCurveTo(u * .36, -.02 * u, u * .1, .08 * u); g.closePath(); g.fill();
+    g.fillStyle = "#fff7ee";
+    rr(g, -u * .02, -.1 * u, u * .36, u * .12, u * .06); g.fill();
+    g.beginPath(); g.arc(u * .52, -.27 * u, u * .095, 0, TAU); g.fill();
+    g.restore();
+  }
+
+  function drawSleuthRevealSanta(g, now, L) {
+    const t = sleuth.revealT;
+    if (t < 1.05) return;
+    const s = L.santaH / 100;
+    let x, bob = 0, tilt = 0, armR, armL, mood = "run", phase;
+    if (t < 1.95) {
+      const p = clamp((t - 1.05) / .26, 0, 1);
+      x = lerp(L.santaHideX, L.santaPopX, easeOutBack(p));
+      tilt = Math.sin(t * 26) * .05 * clamp((t - 1.3) / .3, 0, 1);
+      armR = 1.5 + Math.sin(t * 26) * .12;
+      armL = 1.34 - Math.sin(t * 26) * .1;
+      bob = Math.abs(Math.sin(t * 15)) * 3 * s;
+      phase = t * 22;
+    } else {
+      const p = clamp((t - 1.95) / 1.0, 0, 1);
+      x = L.santaPopX + easeInQuad(p) * (viewS.W * 1.28 - L.santaPopX);
+      tilt = .17;
+      bob = Math.abs(Math.sin(t * 25)) * 4 * s;
+      armR = .58 + Math.sin(t * 25) * .32;
+      armL = .46 - Math.sin(t * 25) * .32;
+      phase = t * 25;
+    }
+    // 影子
+    g.fillStyle = "rgba(60,90,150,.26)";
+    g.beginPath(); g.ellipse(x, L.santaBaseY + 2, 26 * s, 6.5 * s, 0, 0, TAU); g.fill();
+    // 受惊汗珠
+    if (t < 2.0) {
+      for (let i = 0; i < 4; i++) {
+        const life = (now * 1.8 + i * .25) % 1;
+        const px = x + (i % 2 ? 1 : -1) * (16 + life * 22) * s;
+        const py = L.santaBaseY - (88 - Math.sin(life * Math.PI) * 16 + i * 5) * s;
+        g.fillStyle = `rgba(196,236,255,${((1 - life) * .9).toFixed(3)})`;
+        g.beginPath(); g.ellipse(px, py, 2.6 * s, 4.2 * s, i % 2 ? .5 : -.5, 0, TAU); g.fill();
+      }
+    }
+    g.save();
+    g.translate(x, L.santaBaseY - bob - 50 * s);
+    g.rotate(tilt);
+    g.scale(s, s);
+    paintSantaFront(g, {
+      mood, phase,
+      armR, armL,
+      hatSway: Math.sin(t * 28) * .09,
+    });
+    g.restore();
+  }
+
+  function drawSleuthForest(g, W, H, now) {
+    const L = sleuthForestLayout();
+    const S = Math.min(W, H);
+    const hz = H * .44;
+    const reveal = sleuth.mode === "reveal" || sleuth.mode === "chase";
+    const t = sleuth.revealT;
+    sleuthNightBase(g, W, H, hz, now, {
+      moonX: .24, moonY: .19, moonR: .05, aurora: .95, farCol: "#0d2a50", seed: 63,
+      groundFar: "#9fbde0", groundNear: "#c9ddf4", groundDeep: "#e2edfb",
+    });
+    // 远近松林
+    for (let i = 0; i < 9; i++) {
+      sleuthPineSil(g, W * (.05 + i * .112) + (i % 2) * W * .03, hz + H * .012, H * (.09 + (i % 3) * .035), "#0c2547");
+    }
+    sleuthMiniPine(g, W * .07, H * .71, S * .36, { snow: true, lit: false, glow: false });
+    sleuthMiniPine(g, W * .155, H * .69, S * .24, { snow: true, lit: true, glow: false });
+    sleuthMiniPine(g, W * .955, H * .705, S * .38, { snow: true, lit: true, glow: true });
+    // 雪地微光小径
+    g.fillStyle = "rgba(255,255,255,.4)";
+    g.beginPath(); g.ellipse(L.treeX, H * .705, L.canopy * 1.5, H * .03, 0, 0, TAU); g.fill();
+    // 绕树转圈的脚印（部分被树挡住）
+    [[.235, .702, .12], [.275, .712, .06], [.315, .714, 0], [.355, .708, -.08], [.395, .698, -.12], [.80, .702, -.16], [.845, .69, -.26]].forEach(([fx, fy, a]) => {
+      sleuthBootPrint(g, W * fx, H * fy, S * .04, a, "rgba(44,58,92,.62)");
+    });
+    // 雪里的铃铛
+    drawSleuthBell(g, L.bellX, L.bellY, S * .085, now);
+    // 树后的线索（找到前/过场中还在躲）
+    if (!reveal) drawSleuthPeek(g, L, now);
+    // 圣诞老人（画在大树之前，从树后探出来再逃跑）
+    if (reveal && t >= 1.05) drawSleuthRevealSanta(g, now, L);
+    // 大树（被撞得晃两下）
+    const shake = sleuth.treeShake > 0 ? Math.sin(t * 46) * sleuth.treeShake * L.u * .06 : 0;
+    drawBigTree(g, L.treeX + shake, L.baseY + L.u * .05, L.th, now);
+    // 掉落的礼物盒（圣诞老人被吓得掉出来的）
+    if (reveal && t >= 1.5) {
+      const dp = clamp((t - 1.5) / .32, 0, 1);
+      const gy = L.santaBaseY - L.santaH * .11;
+      const gxp = L.santaPopX - L.santaH * .34;
+      const sz = L.santaH * .3 * (0.6 + .4 * easeOutBack(dp));
+      drawGiftImage(g, 0, gxp, gy - (1 - dp) * (1 - dp) * L.santaH * .32, sz, .18);
+    }
+    // 小侦探
+    let fx = L.friendStartX, friendWalk = null, friendTilt = .02;
+    if (reveal) {
+      const wp = clamp(t / 1.05, 0, 1);
+      fx = lerp(L.friendStartX, L.friendTargetX, smoothstep(0, 1, wp));
+      if (t < 1.05) { friendWalk = t * 21; friendTilt = .1; }
+      else if (t < 2.1) { friendTilt = .04 + Math.sin(clamp((t - 1.05) / .2, 0, 1) * Math.PI) * -.12; }
+      else { friendTilt = .12; friendWalk = t * 24; fx = Math.min(L.friendTargetX + L.u * .5, L.friendTargetX + easeInQuad(clamp((t - 2.1) / 1.2, 0, 1)) * L.u * 1.2); }
+    }
+    drawSleuthDetective(g, now, fx, L.baseY + 4, L.friendSize, { walk: friendWalk, tilt: friendTilt });
+    // 对白气泡
+    if (reveal) {
+      const fs = clamp(L.friendSize * .1, 12, 16);
+      if (t > .1 && t < 1.05) {
+        g.save(); g.globalAlpha = clamp((1.05 - t) / .15, 0, 1);
+        drawBubble(g, fx, L.baseY - L.friendSize * 1.16 - 10, "嘘…绕到树后看看", { pop: (t - .1) / .22, tail: "right", tailDir: "down", size: fs, color: "#1e5a44", bg: "#fffdf2", stroke: "rgba(60,110,80,.4)" });
+        g.restore();
+      }
+      if (t > 1.16 && t < 2.02) {
+        const santaX = L.santaPopX;
+        drawBubble(g, santaX, L.santaBaseY - L.santaH * 1.2 - 6, "被发现了？！", { pop: (t - 1.16) / .22, tail: "left", tailDir: "down", size: clamp(L.santaH * .105, 12, 17), color: "#7a2a24", bg: "#fff7e6", stroke: "rgba(150,60,45,.4)" });
+      }
+      if (t > 1.98 && t < 2.78) {
+        const p = clamp((t - 1.95) / 1.0, 0, 1);
+        const santaX = L.santaPopX + easeInQuad(p) * (viewS.W * 1.28 - L.santaPopX);
+        g.save(); g.globalAlpha = clamp((2.78 - t) / .18, 0, 1);
+        drawBubble(g, Math.min(viewS.W - 52, santaX), L.santaBaseY - L.santaH * 1.2 - 6, "快跑快跑！", { pop: (t - 1.98) / .18, tail: "left", tailDir: "down", size: clamp(L.santaH * .105, 12, 17), color: "#7a2a24", bg: "#fff7e6", stroke: "rgba(150,60,45,.4)" });
+        g.restore();
+      }
+      if (t > 2.2 && t < 3.4) {
+        g.save(); g.globalAlpha = clamp((3.4 - t) / .2, 0, 1);
+        drawBubble(g, fx, L.baseY - L.friendSize * 1.16 - 10, "站住！别跑！", { pop: (t - 2.2) / .2, tail: "right", tailDir: "down", size: fs, color: "#1e5a44", bg: "#fffdf2", stroke: "rgba(60,110,80,.4)" });
+        g.restore();
+      }
+    }
+    sleuthVignette(g, W, H);
+  }
+
+  function renderSleuth(now) {
+    if (!sleuthCtx) return;
+    const g = sleuthCtx, W = viewS.W, H = viewS.H;
+    g.setTransform(viewS.dpr, 0, 0, viewS.dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const idx = sleuth.scene;
+    if (idx === 0) drawSleuthLiving(g, W, H, now);
+    else if (idx === 1) drawSleuthKitchen(g, W, H, now);
+    else if (idx === 2) drawSleuthYard(g, W, H, now);
+    else if (idx === 3) drawSleuthStreet(g, W, H, now);
+    else drawSleuthForest(g, W, H, now);
+    if (idx >= 2) drawSnowfall(g, 1);
+    drawFxLayer(g);
+  }
+
   // ———————————————————————— 调试接口（自动化测试用） ————————————————————————
   function debugSnapshot() {
     return {
@@ -4505,7 +6406,7 @@
     bindDom();
     try {
       if (window.matchMedia("(hover: none), (pointer: coarse)").matches && els.hint) {
-        els.hint.textContent = "滑动屏幕：左右换道 · 上滑跳跃 · 下滑翻滚（也可点下方按钮）";
+        els.hint.textContent = "滑动屏幕：左右换道 · 上滑跳跃 · 下滑翻滚";
       }
     } catch { /* 忽略不支持 matchMedia 的环境 */ }
     const controller = {
@@ -4514,6 +6415,11 @@
       handleKey,
       syncSound,
       preload() { loadImages(); },
+      openSleuth,
+      closeSleuth,
+      handleSleuthKey,
+      isSleuthOpen() { return sleuth.active; },
+      getSleuthSnapshot: sleuthSnapshot,
       autoPause() { if (run.mode === "playing" || run.mode === "countdown") pause(); },
       isOpen() { return run.mode !== "closed"; },
       isPaused() { return run.mode === "paused"; },
@@ -4577,6 +6483,22 @@
       },
     };
     window.__catchSanta = controller;
+    window.__santaSleuth = {
+      snapshot: sleuthSnapshot,
+      start: sleuthStart,
+      clue: onSleuthClue,
+      option: onSleuthOption,
+      skipReveal() { if (sleuth.mode === "reveal") { sleuth.revealT = SLEUTH_REVEAL_END; } return sleuthSnapshot(); },
+      goto(idx) {
+        if (!sleuth.active) return sleuthSnapshot();
+        sEls.intro.classList.remove("is-visible");
+        sEls.flash.className = "sleuth-flash";
+        sleuth.mode = "clues";
+        sEls.root.dataset.mode = "clues";
+        resetSleuthScene(clamp(Number(idx) || 0, 0, SLEUTH_SCENES.length - 1));
+        return sleuthSnapshot();
+      },
+    };
     return controller;
   }
 

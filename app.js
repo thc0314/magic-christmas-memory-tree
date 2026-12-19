@@ -84,6 +84,8 @@
   const soundBtn = $("#soundBtn");
   const runnerBtn = $("#runnerBtn");
   const runnerMode = $("#runnerMode");
+  const sleuthBtn = $("#sleuthBtn");
+  const sleuthMode = $("#sleuthMode");
   const introMessages = [
     "愿幸运都为你而来",
     "第一封祝福，愿你快乐一生",
@@ -250,6 +252,7 @@
     lastFocus: null,
     preludeActive: false,
     runnerOpen: false,
+    sleuthOpen: false,
     runner: null
   };
 
@@ -2699,6 +2702,45 @@
       c.scale(breathe, breathe);
       c.drawImage(friend, -charW / 2, -charH, charW, charH);
       c.restore();
+    } else if (!preludeState.friendFailed) {
+      // 角色贴纸还没下载完：在它将要站的位置显示一个圆环加载符号（贴纸一到就无缝换成角色）
+      const charH = Math.min(W * .84, H * .48);
+      const cx = W * .365;
+      const cy = H * .945 - charH * .5;
+      const radius = Math.max(17, Math.min(W, H) * .052);
+      const spin = ambientT * 4.4;
+      const ringWidth = Math.max(3.2, radius * .2);
+      c.save();
+      const ringGlow = c.createRadialGradient(cx, cy, radius * .2, cx, cy, radius * 2.4);
+      ringGlow.addColorStop(0, "rgba(255,214,140,.24)");
+      ringGlow.addColorStop(1, "rgba(255,214,140,0)");
+      c.fillStyle = ringGlow;
+      c.beginPath();
+      c.arc(cx, cy, radius * 2.4, 0, TAU);
+      c.fill();
+      c.lineCap = "round";
+      c.lineWidth = ringWidth;
+      c.strokeStyle = "rgba(255,238,200,.22)";
+      c.beginPath();
+      c.arc(cx, cy, radius, 0, TAU);
+      c.stroke();
+      const ringHead = spin + Math.PI * 1.35;
+      const arcGrad = c.createLinearGradient(
+        cx + Math.cos(spin) * radius, cy + Math.sin(spin) * radius,
+        cx + Math.cos(ringHead) * radius, cy + Math.sin(ringHead) * radius
+      );
+      arcGrad.addColorStop(0, "rgba(255,224,150,.15)");
+      arcGrad.addColorStop(.55, "rgba(255,224,150,.85)");
+      arcGrad.addColorStop(1, "#fff3d2");
+      c.strokeStyle = arcGrad;
+      c.beginPath();
+      c.arc(cx, cy, radius, spin, ringHead);
+      c.stroke();
+      c.fillStyle = "#fff7e2";
+      c.beginPath();
+      c.arc(cx + Math.cos(ringHead) * radius, cy + Math.sin(ringHead) * radius, ringWidth * .52, 0, TAU);
+      c.fill();
+      c.restore();
     }
 
     c.restore();
@@ -3829,7 +3871,7 @@
   }
 
   function openGreeting() {
-    if (state.greeting || state.runnerOpen) return;
+    if (state.greeting || state.runnerOpen || state.sleuthOpen) return;
     state.wasExpandedBeforeGreeting = state.target > .5;
     state.greeting = true;
     app.dataset.greeting = "true";
@@ -4117,7 +4159,7 @@
   }
 
   function openGiftMode() {
-    if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen || state.runnerOpen) return false;
+    if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen || state.runnerOpen || state.sleuthOpen) return false;
     state.giftOpen = true;
     app.dataset.gifts = "true";
     giftMode.setAttribute("aria-hidden", "false");
@@ -4275,7 +4317,7 @@
 
   // ————— 玩法说明 —————
   function openSheet() {
-    if (state.runnerOpen) return;
+    if (state.runnerOpen || state.sleuthOpen) return;
     state.sheetOpen = true;
     aboutSheet.classList.add("is-open");
     aboutSheet.setAttribute("aria-hidden", "false");
@@ -4291,14 +4333,53 @@
   }
 
   // ————— 抓住圣诞老人 · 跑酷 —————
-  function openRunner() {
-    if (state.phase !== "magic" || state.runnerOpen || !state.runner) return;
+  function openRunner(options) {
+    if (state.phase !== "magic" || state.runnerOpen || state.sleuthOpen || !state.runner) return;
     if (state.greeting || state.giftOpen || state.modalOpen || state.sheetOpen || state.wishComposerOpen) return;
     state.runnerOpen = true;
     app.dataset.runner = "true";
     runnerMode.setAttribute("aria-hidden", "false");
     playChime("memory");
-    state.runner.open();
+    state.runner.open(options || {});
+  }
+
+  // ————— 圣诞寻踪 · 推理找圣诞老人 —————
+  function openSleuth() {
+    if (state.phase !== "magic" || state.sleuthOpen || state.runnerOpen || !state.runner) return;
+    if (state.greeting || state.giftOpen || state.modalOpen || state.sheetOpen || state.wishComposerOpen) return;
+    state.sleuthOpen = true;
+    app.dataset.sleuth = "true";
+    sleuthMode.setAttribute("aria-hidden", "false");
+    playChime("memory");
+    state.runner.openSleuth();
+  }
+
+  function closeSleuth(reason = "quit") {
+    if (!state.sleuthOpen) return;
+    state.sleuthOpen = false;
+    app.dataset.sleuth = "false";
+    sleuthMode.setAttribute("aria-hidden", "true");
+    if (state.runner) state.runner.closeSleuth();
+    positionWorldObjects(performance.now() / 1000);
+    resumeSceneLoop();
+    playChime("fold");
+    window.setTimeout(() => {
+      if (state.phase === "magic" && !state.sleuthOpen && !state.runnerOpen) sleuthBtn.focus({ preventScroll: true });
+    }, 140);
+  }
+
+  // 推理游戏里找到圣诞老人、他撒腿逃跑：无缝切进跑酷，倒计时直接开追
+  function startRunnerFromSleuth() {
+    if (!state.sleuthOpen) return;
+    state.sleuthOpen = false;
+    app.dataset.sleuth = "false";
+    sleuthMode.setAttribute("aria-hidden", "true");
+    if (state.runner) state.runner.closeSleuth();
+    state.runnerOpen = true;
+    app.dataset.runner = "true";
+    runnerMode.setAttribute("aria-hidden", "false");
+    playChime("open");
+    state.runner.open({ autoStart: true });
   }
 
   function closeRunner(reason = "quit") {
@@ -4335,7 +4416,7 @@
     const interactiveSelector = "button, input, [role='button'], .tree-hit, .memory-card, .greeting-mode, .memory-modal, .about-sheet";
 
     magicStage.addEventListener("pointerdown", event => {
-      if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen || state.runnerOpen) return;
+      if (state.phase !== "magic" || state.greeting || state.giftOpen || state.modalOpen || state.runnerOpen || state.sleuthOpen) return;
       if (event.target.closest(interactiveSelector)) return;
       pointerId = event.pointerId;
       startX = lastX = event.clientX;
@@ -4466,7 +4547,8 @@
     $("#sheetBackdrop").addEventListener("click", closeSheet);
 
     soundBtn.addEventListener("click", toggleSound);
-    runnerBtn.addEventListener("click", openRunner);
+    runnerBtn.addEventListener("click", () => openRunner());
+    sleuthBtn.addEventListener("click", openSleuth);
 
     // 自动播放被拦截时，任意一次点击 / 触摸 / 按键都立即解锁声音，前奏和开场页也从一开始就有音乐。
     ["pointerdown", "pointerup", "click", "touchstart", "touchend", "keydown", "mousedown"].forEach(type => {
@@ -4506,6 +4588,10 @@
       if (state.runnerOpen) {
         // 跑酷游戏打开时，所有按键（含 Esc / 方向键 / 空格）都交给跑酷模块处理。
         if (state.runner) state.runner.handleKey(event);
+        return;
+      }
+      if (state.sleuthOpen) {
+        if (state.runner) state.runner.handleSleuthKey(event);
         return;
       }
       if (event.key === "Escape") {
@@ -6660,7 +6746,7 @@
     const staticFinalScene = state.phase === "magic"
       && (greetingMode.classList.contains("is-merging") || greetingMode.classList.contains("is-final-wish"));
     // 礼物层与跑酷层都是不透明的整屏界面：打开时暂停舞台主循环，只保留各自的动画，手机端更省电也更流畅。
-    if (staticFinalScene || state.giftOpen || state.runnerOpen) {
+    if (staticFinalScene || state.giftOpen || state.runnerOpen || state.sleuthOpen) {
       sceneLoopRunning = false;
       return;
     }
@@ -6693,6 +6779,8 @@
         stopMusic,
         resumeMusic,
         onClose: reason => closeRunner(reason),
+        onSleuthClose: reason => closeSleuth(reason),
+        onSleuthChase: () => startRunnerFromSleuth(),
       });
     }
     bindEvents();
