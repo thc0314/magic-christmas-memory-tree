@@ -1,7 +1,7 @@
-/* 抓住圣诞老人 · 3 分钟追捕跑酷
+/* 抓住圣诞老人 · 礼物分数 600 分追捕跑酷
  * 独立模块：由 app.js 在 init() 时调用 window.CatchSantaRunner.init(bridge) 启动。
  * 玩法参考三车道跑酷：左右换道、跳跃、翻滚，可跳上公交/卡车/列车车顶，
- * 一路收集圣诞礼物，跑满 3 分钟后圣诞老人累倒，角色站到他旁边并出现“结束”按钮。
+ * 一路收集圣诞礼物，礼物分数集满 600 分后圣诞老人累倒（距离与礼物分数成正比），角色站到他旁边并出现“结束”按钮。
  */
 (() => {
   "use strict";
@@ -97,9 +97,12 @@
 
   // ———————————————————————— 配置 ————————————————————————
   const CFG = {
-    RUN_TIME: 180,
-    SPRINT_AT: 170,
-    CLEAR_AT: 175,
+    PACE_TIME: 180,          // 速度 / 难度爬升的参考时长（秒），之后保持最高强度
+    GOAL_GIFTS: 600,         // 礼物分数目标：集满 600 分圣诞老人累倒 → 进入抓捕过场
+    BASE_DISTANCE: 360,      // 与礼物分数成正比的距离：0 分 → 360m，600 分 → 0m（1 分 = 0.6m）
+    SPRINT_GIFTS: 540,       // 最后冲刺（还差 60 分）：只出礼物、不出障碍
+    CLEAR_GIFTS: 585,        // 最后 15 分清障
+    STOP_SPAWN_GIFTS: 588,   // 剩 12 分后不再生成新内容，方便收尾
     LEAD: 3.8,
     Z_FAR: 104,
     CAM: 5.6,
@@ -282,24 +285,37 @@
     if (!imagesRequested) return true;
     return !!(imgs.body && imgs.legL && imgs.legR && imgs.body.complete && imgs.legL.complete && imgs.legR.complete);
   }
+  // —— 礼物分数与距离：距离圣诞老人的米数与礼物分数成正比（分数越接近 600，距离越接近 0） ——
+  function giftProgress() {
+    return clamp(run.gifts / CFG.GOAL_GIFTS, 0, 1);
+  }
+  function remainingDistance() {
+    return Math.max(0, Math.ceil(CFG.BASE_DISTANCE * (1 - giftProgress())));
+  }
+  function fmtClock(sec) {
+    const s = Math.max(0, Math.round(sec));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
   // —— 跑酷检查点（自动保存 / 继续追赶） ——
   function savedCheckpoint() {
     if (!bridge || !bridge.runnerStore) return null;
     const cp = bridge.runnerStore.load();
     if (!cp || typeof cp !== "object") return null;
     const time = Number(cp.time);
-    if (!Number.isFinite(time) || time < 1 || time >= CFG.RUN_TIME - 1) return null;
+    if (!Number.isFinite(time) || time < 1) return null;
+    if (Number(cp.gifts) >= CFG.GOAL_GIFTS) return null;   // 已经集满 600 分的旧检查点不再续跑
     return cp;
   }
-  function formatRemain(sec) {
-    const left = Math.max(0, Math.ceil(CFG.RUN_TIME - sec));
-    return Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+  function formatRemainGifts(gifts) {
+    const left = Math.max(0, CFG.GOAL_GIFTS - Math.floor(Number(gifts) || 0));
+    return "还差 " + left + " 分";
   }
   function refreshStartPanel() {
     const cp = savedCheckpoint();
     if (els.continueBtn) {
       els.continueBtn.hidden = !cp;
-      if (cp) els.continueBtn.textContent = "继续上次追赶（剩余 " + formatRemain(Number(cp.time)) + "）";
+      if (cp) els.continueBtn.textContent = "继续上次追赶（" + formatRemainGifts(Number(cp.gifts) || 0) + "）";
     }
     if (els.startBtn && startArmed) {
       els.startBtn.classList.toggle("run-primary", !cp);
@@ -322,7 +338,7 @@
     });
   }
   function resumeFromCheckpoint(cp) {
-    const time = clamp(Number(cp.time) || 0, 1, CFG.RUN_TIME - 2);
+    const time = Math.max(1, Number(cp.time) || 0);
     resetRunState();
     run.attract = false;
     run.speed = 0;
@@ -330,7 +346,7 @@
     run.cdIndex = -1;
     run.pendingResume = {
       time,
-      gifts: Math.max(0, Math.floor(Number(cp.gifts) || 0)),
+      gifts: clamp(Math.floor(Number(cp.gifts) || 0), 0, CFG.GOAL_GIFTS - 1),
       giftsLost: Math.max(0, Math.floor(Number(cp.giftsLost) || 0)),
       score: Math.max(0, Math.floor(Number(cp.score) || 0)),
       traveled: Math.max(0, Number(cp.traveled) || 0)
@@ -393,6 +409,8 @@
     els.gifts = $("#runGifts");
     els.giftPill = $("#runGiftPill");
     els.score = $("#runScore");
+    els.goal = $("#runGoal");
+    els.finishTime = $("#runFinishTime");
     els.chaseFill = $("#runChaseFill");
     els.chaseText = $("#runChaseText");
     els.chaseFriend = $("#runChaseFriend");
@@ -622,7 +640,7 @@
       run.traveled = cp.traveled;
       run.biomeIndex = currentBiomeIndex(run.time);
       for (let i = 1; i < BIOMES.length; i++) if (run.time >= BIOMES[i].at) run.phaseBoundS[i] = run.traveled;
-      run.sprintShown = run.time >= CFG.SPRINT_AT;
+      run.sprintShown = run.gifts >= CFG.SPRINT_GIFTS;
       run.speed = speedAt(run.time);
       run.hudDirty = true;
       run.saveTimer = 0;
@@ -883,7 +901,7 @@
     };
   }
   function speedAt(t) {
-    const k = clamp(t / CFG.RUN_TIME, 0, 1);
+    const k = clamp(t / CFG.PACE_TIME, 0, 1);
     let s = 15 + 8.6 * Math.pow(k, .88);
     if (t > 166) s += smoothstep(166, 180, t) * 1.4;
     return s;
@@ -977,7 +995,7 @@
   }
 
   function spawnNextPattern() {
-    const d = clamp(run.time / CFG.RUN_TIME, 0, 1);
+    const d = clamp(run.time / CFG.PACE_TIME, 0, 1);
     const biome = BIOMES[run.biomeIndex];
     const m = makeEmitter();
     const rnd = Math.random;
@@ -988,8 +1006,8 @@
     const vehKind = () => pick(biome.vehicleKinds);
     let span = .76, name = "";
 
-    // 最后冲刺：只留礼物，不再出障碍
-    if (run.time >= CFG.SPRINT_AT) {
+    // 最后冲刺（礼物分数达到 540）：只留礼物，不再出障碍
+    if (run.gifts >= CFG.SPRINT_GIFTS) {
       const [a, b, c] = L();
       m.giftLine(a, .2, 7);
       m.giftLine(b, .86, 7);
@@ -1000,7 +1018,7 @@
     }
 
     // ×2 翻倍道具
-    if (run.powerTimer <= 0 && run.time < 164) {
+    if (run.powerTimer <= 0 && run.gifts < CFG.SPRINT_GIFTS - 24) {
       const [a, b, c] = L();
       m.power(a, .3);
       m.low(b, .34, lowKind());
@@ -1183,7 +1201,7 @@
 
   // ———————————————————————— 模拟循环入口 ————————————————————————
   function stepPlaying(dt) {
-    run.time = Math.min(CFG.RUN_TIME, run.time + dt);
+    run.time = Math.min(3600, run.time + dt);   // 不再按 3 分钟截断：礼物分数集满 600 分才结束
     const prevBiome = run.biomeIndex;
     run.biomeIndex = currentBiomeIndex(run.time);
     for (let i = 1; i < BIOMES.length; i++) {
@@ -1199,9 +1217,9 @@
     run.speed = base;
     run.traveled += run.speed * dt;
     run.score = Math.floor(run.traveled);
-    // 越追越近：远处的圣诞老人随时间慢慢靠近一些，最后冲刺阶段最明显
+    // 越追越近：场景里远处的圣诞老人与礼物分数成正比地靠近（分数 0 → 最远，600 分 → 最近）
     {
-      const k = clamp(run.time / CFG.RUN_TIME, 0, 1);
+      const k = giftProgress();
       run.santaAhead = lerp(13.6, 8.4, k * k * .85 + k * .15);
     }
 
@@ -1224,20 +1242,20 @@
     collectPickups(dt);
     updateFx(dt);
 
-    if (!run.sprintShown && run.time >= CFG.SPRINT_AT) {
+    if (!run.sprintShown && run.gifts >= CFG.SPRINT_GIFTS) {
       run.sprintShown = true;
-      showBanner("最后冲刺！", "圣诞老人跑不动了 · 快追上去", "sprint", 2200);
+      showBanner("最后冲刺！", "还差 " + Math.max(0, CFG.GOAL_GIFTS - run.gifts) + " 分 · 圣诞老人跑不动了", "sprint", 2200);
       if (bridge && bridge.tone) {
         bridge.tone(587.33, 0, .18, .035, "triangle");
         bridge.tone(880, .1, .28, .035, "triangle");
       }
     }
-    if (run.time >= CFG.CLEAR_AT) clearObstacles();
+    if (run.gifts >= CFG.CLEAR_GIFTS) clearObstacles();
 
     run.spawnTimer += dt;
     run.powerTimer = Math.max(0, run.powerTimer - dt);
     let guard = 0;
-    while (run.spawnTimer >= run.nextSpawnIn && guard++ < 2 && run.time < 173) {
+    while (run.spawnTimer >= run.nextSpawnIn && guard++ < 2 && run.gifts < CFG.STOP_SPAWN_GIFTS) {
       run.spawnTimer -= run.nextSpawnIn;
       spawnNextPattern();
     }
@@ -1246,7 +1264,8 @@
     // 跑动中每 1.5 秒自动保存一次检查点：暂停 / 返回主页面 / 意外刷新都不会丢进度
     run.saveTimer = (run.saveTimer || 0) + dt;
     if (run.saveTimer >= 1.5) { run.saveTimer = 0; saveRunnerCheckpoint(); }
-    if (run.time >= CFG.RUN_TIME) enterCatch();
+    // 礼物分数达到 600 分：圣诞老人累倒 → 进入抓捕过场
+    if (run.gifts >= CFG.GOAL_GIFTS) enterCatch();
   }
 
   function updateEntities(dt) {
@@ -1623,6 +1642,7 @@
   const hudCache = { gifts: -1, score: -1, remaining: -1, x2: -1 };
   function updateHud(force) {
     if (!els.gifts) return;
+    if (els.goal && els.goal.textContent !== "/ " + CFG.GOAL_GIFTS) els.goal.textContent = "/ " + CFG.GOAL_GIFTS;
     if (force || hudCache.gifts !== run.gifts) {
       els.gifts.textContent = fmtInt(run.gifts);
       hudCache.gifts = run.gifts;
@@ -1631,8 +1651,9 @@
       els.score.textContent = fmtInt(run.score);
       hudCache.score = run.score;
     }
-    const progress = clamp(run.time / CFG.RUN_TIME, 0, 1);
-    const remaining = Math.max(0, Math.ceil(360 * (1 - progress)));
+    // 距离与礼物分数成正比：0 分 360m，600 分 0m（每 1 分拉近 0.6 米）
+    const progress = giftProgress();
+    const remaining = remainingDistance();
     if (force || hudCache.remaining !== remaining) {
       els.chaseText.textContent = remaining > 0 ? `距离圣诞老人 ${remaining}m` : "追上了！";
       hudCache.remaining = remaining;
@@ -1652,7 +1673,8 @@
 
   // ———————————————————————— 追逐结束 · 过场 ————————————————————————
   function enterCatch() {
-    run.time = CFG.RUN_TIME;
+    if (run.gifts > CFG.GOAL_GIFTS) run.gifts = CFG.GOAL_GIFTS;
+    hudCache.remaining = -1;
     run.speed = 0;
     run.x2 = 0;
     run.mult = 1;
@@ -1697,6 +1719,7 @@
     if (run.finishShown) return;
     run.finishShown = 1;
     const chase = !!run.storyChase;
+    if (els.finishTime) els.finishTime.textContent = fmtClock(run.time);
     if (els.finishKicker) els.finishKicker.textContent = chase ? "CAUGHT · 幻影被拦下" : "CAUGHT SANTA · 礼物全部追回";
     if (els.finishTitle) els.finishTitle.textContent = chase ? "拦住幻影啦！" : "抓到圣诞老人啦！";
     if (els.finishSub) els.finishSub.textContent = chase
@@ -4636,7 +4659,7 @@
           title: "幻影夺路而逃！",
           lines: [
             "幻影冲出星门缺口，沿着雪夜公路拼命狂奔——它想带着所有秘密逃进风雪里。",
-            "追上去！左右换道、跳跃、翻滚，跑满 3 分钟把幻影拦下来。拦下它，才能真正拿到线索。"
+            "追上去！左右换道、跳跃、翻滚，把礼物分数追到 600 分，幻影就会累得瘫倒被拦下。拦下它，才能真正拿到线索。"
           ],
           button: "追上去！",
           tone: "twist",
@@ -7472,6 +7495,8 @@
       mode: run.mode,
       time: +run.time.toFixed(3),
       gifts: run.gifts,
+      goal: CFG.GOAL_GIFTS,
+      remaining: remainingDistance(),
       score: run.score,
       x2: +run.x2.toFixed(2),
       mult: run.mult,
@@ -7523,7 +7548,7 @@
 
   function debugJumpTo(seconds) {
     if (run.mode !== "playing") return debugSnapshot();
-    run.time = clamp(seconds, 0, CFG.RUN_TIME - .01);
+    run.time = clamp(seconds, 0, CFG.PACE_TIME - .01);
     run.biomeIndex = currentBiomeIndex(run.time);
     for (let i = 1; i < BIOMES.length; i++) {
       if (run.time >= BIOMES[i].at && run.phaseBoundS[i] == null) run.phaseBoundS[i] = run.traveled;
@@ -7537,7 +7562,7 @@
     run.shake = 0;
     run.hitFlash = 0;
     run.slowT = 0;
-    run.sprintShown = run.time >= CFG.SPRINT_AT;
+    run.sprintShown = run.gifts >= CFG.SPRINT_GIFTS;
     run.hudDirty = true;
     return debugSnapshot();
   }
@@ -7685,9 +7710,8 @@
           return debugSnapshot();
         },
         grantGifts(n) {
-          run.gifts = Math.max(0, Math.floor(n));
-          run.score = Math.max(run.score, 1820);
-          hudCache.gifts = -1; hudCache.score = -1;
+          run.gifts = clamp(Math.floor(n), 0, CFG.GOAL_GIFTS);
+          hudCache.gifts = -1; hudCache.remaining = -1;
           updateHud(true);
           return debugSnapshot();
         },

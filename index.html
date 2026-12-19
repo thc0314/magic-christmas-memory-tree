@@ -29,8 +29,8 @@
   <meta itemprop="description" content="轻触展开一片绿色记忆星系，把回忆卡片、礼物和圣诞祝福送给特别的 TA。">
   <meta itemprop="image" content="https://thc0314.github.io/magic-christmas-memory-tree/share-cover-green.jpg">
   <link rel="preload" as="image" href="assets/prelude-friend.png?v=4">
-  <link rel="stylesheet" href="styles.css?v=chase-story-11">
-  <link rel="stylesheet" href="runner.css?v=chase-story-11">
+  <link rel="stylesheet" href="styles.css?v=score-600-12">
+  <link rel="stylesheet" href="runner.css?v=score-600-12">
   <noscript><style>#app[data-prelude="playing"] .intro { opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; } #app[data-prelude="playing"] .prelude { display: none !important; }</style></noscript>
 </head>
 <body>
@@ -563,14 +563,14 @@
         </div>
       </section>
 
-      <!-- 抓住圣诞老人 · 3 分钟追捕跑酷 -->
+      <!-- 抓住圣诞老人 · 礼物分数 600 分追捕跑酷 -->
       <section class="runner-mode" id="runnerMode" data-mode="closed" aria-hidden="true" aria-label="抓住圣诞老人跑酷游戏">
         <canvas id="runCanvas" tabindex="-1" aria-label="跑酷游戏画面"></canvas>
 
         <div class="run-hud">
-          <div class="run-pill run-pill-gifts" id="runGiftPill" aria-label="已追回的圣诞礼物">
+          <div class="run-pill run-pill-gifts" id="runGiftPill" aria-label="礼物分数，集满 600 分圣诞老人累倒">
             <span class="run-pill-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><use href="#ico-gift"></use></svg></span>
-            <b id="runGifts">0</b>
+            <b id="runGifts">0</b><i class="run-goal-count" id="runGoal">/ 600</i>
           </div>
           <div class="run-center">
             <div class="run-pill run-pill-score" aria-label="奔跑里程"><b id="runScore">0</b><i>m</i></div>
@@ -610,19 +610,19 @@
             </div>
             <p class="run-kicker">CATCH SANTA · 圣诞限定跑酷</p>
             <h2 id="runStartTitle">抓住圣诞老人</h2>
-            <p class="run-lead">下雪的圣诞夜，圣诞老人背走了今年的礼物，正沿着雪夜公路一路狂奔！追上去，把礼物一份份收回来。</p>
+            <p class="run-lead">下雪的圣诞夜，圣诞老人背走了今年的礼物，正沿着雪夜公路一路狂奔！追上去，把礼物一份份追回来——礼物分数集满 600 分，圣诞老人就累得跑不动了。</p>
             <ul class="run-howto">
               <li><b>↔</b><span><strong>左右换道</strong>滑动 / ← →</span></li>
               <li><b>↑</b><span><strong>跳跃</strong>上滑 / 空格</span></li>
               <li><b>↓</b><span><strong>翻滚</strong>下滑 / ↓</span></li>
             </ul>
-            <p class="run-goal"><span>跑满 3 分钟</span>圣诞老人会累得倒下，站到他身边就算抓到！</p>
+            <p class="run-goal"><span>礼物分数 600 分</span>每份礼物 1 分（×2 奖章期间 2 分），集满 600 分圣诞老人就会累得倒下，站到他身边就算抓到！距离与礼物分数成正比：每 1 分拉近 0.6 米。</p>
             <div class="run-start-actions">
               <button class="run-primary" id="runContinueBtn" type="button" hidden>继续上次追赶</button>
               <button class="run-primary" id="runStartBtn" type="button">开始追赶</button>
               <button class="run-ghost" id="runExitBtn" type="button">返回圣诞树</button>
             </div>
-            <p class="run-tip">可跳上公交、货车、列车车顶抄近路；路上吃到 ×2 奖章礼物翻倍 · 进度自动保存</p>
+            <p class="run-tip">可跳上公交、货车、列车车顶抄近路；路上吃到 ×2 奖章礼物翻倍 · 进度自动保存，下次可接着追</p>
           </div>
         </div>
 
@@ -645,8 +645,8 @@
           <h2 id="runFinishTitle">抓到圣诞老人啦！</h2>
           <p class="run-finish-sub" id="runFinishSub">圣诞老人累得倒下了，你稳稳站在他旁边。</p>
           <div class="run-finish-stats">
-            <span><i aria-hidden="true">⏱</i><b>3:00</b><em>追了整整三分钟</em></span>
-            <span><i aria-hidden="true">🎁</i><b id="runFinishGifts">0</b><em>追回的礼物</em></span>
+            <span><i aria-hidden="true">⏱</i><b id="runFinishTime">0:00</b><em>追上用时</em></span>
+            <span><i aria-hidden="true">🎁</i><b id="runFinishGifts">0</b><em>礼物分数</em></span>
             <span><i aria-hidden="true">🏁</i><b id="runFinishScore">0</b><em>奔跑里程 (m)</em></span>
           </div>
           <div class="run-finish-actions">
@@ -756,7 +756,7 @@
           <div><b>01</b><span><strong>序幕与解锁</strong>开场可以点右上角“跳过开场”直达圣诞树；回忆、礼物、愿望与树上的礼物和图片默认上锁，要先在“抓圣诞老人”里抓到圣诞老人。</span></div>
           <div><b>02</b><span><strong>圣诞寻踪</strong>七站追踪推理：雪道寻踪 → 林间搜证 → 暖屋解密 → 迷雾秘境（第 4 站揭穿幻影后直接开跑“抓圣诞老人”追捕，拦下后无缝续接第 5 站）→ 冰封旧工坊 → 记忆迷宫 → 极光冰湖 → 最终结局。点亮金色圆环找线索，完成推理、排序、密码或徽记谜题；选错会直接进入失败结局并退回本关起点。通关后回到主页面，解锁常驻的“抓圣诞老人”。</span></div>
           <div><b>03</b><span><strong>随时暂停 · 自动保存</strong>寻踪和跑酷都可以随时暂停；进度会自动保存，可以“保存并返回主页面”，下次进入自动续上。</span></div>
-          <div><b>04</b><span><strong>抓住圣诞老人</strong>三车道跑酷：左右滑动 / 方向键换道、上滑 / 空格跳跃、下滑翻滚，可跳上车顶收集礼物；跑满 3 分钟圣诞老人累倒，站到他身边就算抓到。第 4 站剧情里的追捕与主页面“抓圣诞老人”都是同一套玩法；只要抓住过一次，回忆 / 礼物 / 愿望 / 树上的礼物与图片就会解锁。</span></div>
+          <div><b>04</b><span><strong>抓住圣诞老人</strong>三车道跑酷：左右滑动 / 方向键换道、上滑 / 空格跳跃、下滑翻滚，可跳上车顶收集礼物。每份礼物 1 分（×2 奖章期间 2 分），<strong>礼物分数集满 600 分</strong>圣诞老人就会累倒，站到他身边就算抓到；顶部“距离圣诞老人”的米数与礼物分数成正比（0 分 360m，每 1 分拉近 0.6m，撞到障碍掉分距离会变远）。第 4 站剧情里的追捕与主页面“抓圣诞老人”都是同一套玩法；只要抓住过一次，回忆 / 礼物 / 愿望 / 树上的礼物与图片就会解锁。</span></div>
           <div><b>05</b><span><strong>展开回忆</strong>解锁后轻触树身或“展开回忆”展开八张回忆卡片、礼物和雪花；拖动旋转，点卡片看原图与故事。</span></div>
           <div><b>06</b><span><strong>拆礼物 · 许个愿望</strong>点击“拆礼物”或树下的礼物盒拆开五份礼物并收下礼券；点击“许个愿望”写下信封愿望，收下祝福后烟花绽放。</span></div>
         </div>
@@ -771,7 +771,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script src="runner.js?v=chase-story-11" defer></script>
-  <script src="app.js?v=chase-story-11" defer></script>
+  <script src="runner.js?v=score-600-12" defer></script>
+  <script src="app.js?v=score-600-12" defer></script>
 </body>
 </html>

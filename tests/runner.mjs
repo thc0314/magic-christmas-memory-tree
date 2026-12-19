@@ -352,7 +352,7 @@ try {
   const x2Ui = await evaluate("({x2Visible: document.querySelector('#runX2').classList.contains('is-visible'), text: document.querySelector('#runX2').textContent})");
   assert(x2Ui.x2Visible, "×2 徽章未显示", x2Ui);
 
-  // —— 完整 3 分钟：途中不提前结束，到 180 秒准时追上圣诞老人 ——
+  // —— 礼物分数 600 分才触发圣诞老人累倒；距离与礼物分数成正比 ——
   await evaluate("document.querySelector('#runPauseBtn').click()").catch(() => {});
   await wait(150);
   if ((await snap()).mode === "paused") {
@@ -362,13 +362,30 @@ try {
     await wait(140);
   }
   await dbg("freeze", true);
+  // 距离 / 进度条与礼物分数成正比：0 分 360m，300 分 180m，600 分 0m（每 1 分 0.6m）
+  s = await dbg("grantGifts", 0);
+  assert(s.goal === 600 && s.remaining === 360 && s.hud.chase === "距离圣诞老人 360m", "0 分时距离应为 360m", { goal: s.goal, remaining: s.remaining, chase: s.hud.chase });
+  s = await dbg("grantGifts", 300);
+  assert(s.gifts === 300 && s.remaining === 180 && s.hud.chase === "距离圣诞老人 180m", "300 分时距离应为 180m（与礼物分数成正比）", { gifts: s.gifts, remaining: s.remaining, chase: s.hud.chase });
+  const fill300 = await evaluate("({ fill: parseFloat(document.querySelector('#runChaseFill').style.width), friend: parseFloat(document.querySelector('#runChaseFriend').style.left) })");
+  assert(Math.abs(fill300.fill - 50) < .01 && Math.abs(fill300.friend - 50) < .01, "进度条与小人位置应与礼物分数成正比（300/600 = 50%）", fill300);
+  const hudScoreUi = await evaluate("({ score: document.querySelector('#runGifts').textContent, goal: document.querySelector('#runGoal').textContent, aria: document.querySelector('#runGiftPill').getAttribute('aria-label') })");
+  assert(hudScoreUi.score === "300" && hudScoreUi.goal === "/ 600" && hudScoreUi.aria.includes("600"), "HUD 应显示礼物分数 / 600", hudScoreUi);
+  s = await dbg("grantGifts", 0);
+  // 快进 179.2 秒：礼物分数不到 600 时不会提前结束
   s = await dbg("botRun", 179.2);
-  assert(s.mode === "playing" && s.time >= 179 && s.time < 180, "未满 3 分钟时不应提前抓到圣诞老人", { mode: s.mode, time: s.time });
-  assert(s.gifts > 150, "整局收集的礼物数量异常偏少", { gifts: s.gifts });
+  assert(s.mode === "playing" && s.gifts > 150 && s.gifts < 600, "礼物分数未满 600 分时不应提前抓到圣诞老人", { mode: s.mode, time: s.time, gifts: s.gifts });
+  const expectRemain = Math.ceil(360 * (1 - s.gifts / 600));
+  assert(s.remaining === expectRemain && s.hud.chase === `距离圣诞老人 ${expectRemain}m`, "距离应与当前礼物分数成正比", { gifts: s.gifts, remaining: s.remaining, expectRemain, chase: s.hud.chase });
   await screenshot("runner-06-late-sprint");
-  s = await dbg("botRun", 1.2);
-  assert(s.time === 180, "计时未停在 180 秒", s.time);
-  assert(s.mode === "catch" || s.mode === "finish", "满 3 分钟后未进入追上圣诞老人的过场", s.mode);
+  // 继续收集，直到礼物分数达到 600 → 圣诞老人累倒（结束由分数触发，不是固定 3 分钟）
+  let catchGuard = 0;
+  while (s.mode === "playing" && catchGuard++ < 40) s = await dbg("botRun", 2);
+  assert(s.mode === "catch" || s.mode === "finish", "礼物分数达到 600 后未进入追上圣诞老人的过场", { mode: s.mode, gifts: s.gifts, time: s.time });
+  assert(s.gifts === 600 && s.remaining === 0 && s.hud.chase === "追上了！", "礼物分数应停在 600 分、距离归零并显示“追上了！”", { gifts: s.gifts, remaining: s.remaining, chase: s.hud.chase });
+  assert(s.time > 180, "这一局用时超过 180 秒，说明结束由礼物分数 600 触发而不是计时", { time: s.time });
+  const catchTime = s.time;
+  await dbg("setCatchT", 0.1);
   s = await dbg("botRun", 1.3);
   await screenshot("runner-07-catch-fall");
   s = await dbg("botRun", 1.25);
@@ -377,6 +394,7 @@ try {
   s = await dbg("botRun", 1.25);
   assert(s.mode === "finish" && s.finishShown === 1 && s.finishVisible, "站定后结束面板未出现", s);
   await wait(700);
+  const expectClock = `${Math.floor(Math.round(catchTime) / 60)}:${String(Math.round(catchTime) % 60).padStart(2, "0")}`;
   const finishUi = await evaluate(`(() => {
     const panel = document.querySelector('#runFinish').getBoundingClientRect();
     const btn = document.querySelector('#runEndBtn').getBoundingClientRect();
@@ -388,12 +406,16 @@ try {
       btnW: btn.width, btnH: btn.height,
       gifts: document.querySelector('#runFinishGifts').textContent,
       score: document.querySelector('#runFinishScore').textContent,
+      time: document.querySelector('#runFinishTime').textContent,
+      labels: [...document.querySelectorAll('#runFinish .run-finish-stats em')].map(e => e.textContent),
       activeEl: document.activeElement && document.activeElement.id,
     };
   })()`);
   assert(finishUi.endText === "结束" && finishUi.visible, "结束按钮未出现", finishUi);
   assert(finishUi.panelIn && finishUi.btnIn && finishUi.btnW > 100 && finishUi.btnH >= 40, "结束面板超出视口或按钮过小", finishUi);
-  assert(finishUi.gifts !== "0" && finishUi.score !== "0", "结算数据为空", finishUi);
+  assert(finishUi.gifts === "600" && finishUi.score !== "0", "结算数据异常（礼物分数应为 600）", finishUi);
+  assert(finishUi.time === expectClock && /^\d+:\d{2}$/.test(finishUi.time), "结算面板的追上用时应为实际用时", { time: finishUi.time, expectClock, catchTime });
+  assert(finishUi.labels[0] === "追上用时" && finishUi.labels[1] === "礼物分数", "结算面板标签应更新为追上用时 / 礼物分数", finishUi.labels);
   await screenshot("runner-09-finish");
 
   // —— 点击“结束”回到圣诞树 ——

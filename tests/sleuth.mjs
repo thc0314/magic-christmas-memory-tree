@@ -430,9 +430,14 @@ try {
   await waitFor("document.querySelector('#app').dataset.runner === 'true' && ['countdown','playing'].includes(window.__catchSanta.debug.snapshot().mode)", 5000);
   await dbg("skipCountdown"); await wait(220);
   await dbg("freeze", true);
-  await dbg("jumpTo", 178.4);
-  let chaseRun = await dbg("botRun", 1.8);
-  assert(chaseRun.mode === "catch" || chaseRun.mode === "finish", "跑满 3 分钟应拦下幻影", chaseRun);
+  // 礼物分数 598 分时还不能拦下幻影；集满 600 分后幻影累倒被拦下
+  await dbg("grantGifts", 598);
+  let chaseRun = await dbg("botRun", 0.15);
+  assert(chaseRun.mode === "playing" && chaseRun.remaining === 2 && chaseRun.hud.chase === "距离圣诞老人 2m", "礼物分数 598 分时应还差 2m、尚未拦下幻影", { mode: chaseRun.mode, gifts: chaseRun.gifts, remaining: chaseRun.remaining, chase: chaseRun.hud.chase });
+  await dbg("grantGifts", 600);
+  chaseRun = await dbg("botRun", 0.2);
+  assert(chaseRun.mode === "catch" || chaseRun.mode === "finish", "礼物分数集满 600 分应拦下幻影", { mode: chaseRun.mode, gifts: chaseRun.gifts });
+  assert(chaseRun.gifts === 600 && chaseRun.remaining === 0 && chaseRun.hud.chase === "追上了！", "集满 600 分时礼物分数 600、距离 0m、显示追上了", { gifts: chaseRun.gifts, remaining: chaseRun.remaining, chase: chaseRun.hud.chase });
   let chaseProg = await progress();
   assert(chaseProg.caughtSanta === true && chaseProg.sleuthDone === false, "拦下幻影（抓住圣诞老人）后回忆应立即解锁", chaseProg);
   chaseRun = await dbg("botRun", 3.8);
@@ -641,7 +646,7 @@ try {
   r = await rSnap();
   assert(r.mode === "ready" && r.continueVisible && r.startText === "从头开始追赶" && r.continueText !== "", "再次进入跑酷应出现继续上次追赶", r);
   const contText = await evaluate("document.querySelector('#runContinueBtn').textContent");
-  assert(contText.includes("继续上次追赶") && contText.includes("剩余"), "继续按钮文案异常", contText);
+  assert(contText.includes("继续上次追赶") && contText.includes("还差"), "继续按钮文案异常（应显示还差多少分）", contText);
   await screenshot("sleuth-91-runner-continue");
   await click("#runContinueBtn"); await wait(280);
   r = await rSnap();
@@ -649,11 +654,12 @@ try {
   await dbg("skipCountdown"); await wait(200);
   r = await rSnap();
   assert(r.mode === "playing" && r.time >= timeBeforePause - 1 && r.gifts >= giftsBeforePause, "继续追赶未恢复时间与礼物", { time: r.time, gifts: r.gifts, timeBeforePause, giftsBeforePause });
-  // 直接推进到终点：抓到圣诞老人
+  // 把礼物分数追到 600 分：抓到圣诞老人
   await dbg("freeze", true);
-  await dbg("jumpTo", 178.6);
-  r = await dbg("botRun", 1.6);
-  assert(r.mode === "catch" || r.mode === "finish", "跑满 3 分钟后应进入抓到圣诞老人的过场", r);
+  await dbg("grantGifts", 600);
+  r = await dbg("botRun", 0.25);
+  assert(r.mode === "catch" || r.mode === "finish", "礼物分数集满 600 分后应进入抓到圣诞老人的过场", r);
+  assert(r.gifts === 600 && r.remaining === 0, "抓到圣诞老人时礼物分数应为 600、距离为 0", { gifts: r.gifts, remaining: r.remaining });
   prog = await progress();
   assert(prog.caughtSanta === true && prog.runner === null, "抓到圣诞老人时应立即解锁回忆并清除检查点", prog);
   r = await dbg("botRun", 3.6);
